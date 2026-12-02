@@ -48,6 +48,7 @@ def test_redaction():
     assert "abc123secret" not in redact("Authorization: Bearer abc123secretvalue")
     assert "gsk_" not in redact("key gsk_ABCDEFGHIJKLMNOP")
     assert "hunter2" not in redact('{"api_key": "hunter2xx"}')
+    assert "xZeOr" not in redact('"WebSocket /api/ws?ticket=xZeOrXWQA0pxKBuhNo85J4F" [accepted]')
     assert redact("hello world") == "hello world"
 
 
