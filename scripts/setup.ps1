@@ -53,9 +53,10 @@ if (-not (Test-Path 'node_modules\electron\dist\electron.exe')) { node node_modu
 Pop-Location
 
 if (Get-Command ollama -ErrorAction SilentlyContinue) {
-  Step 'Local model'
+  Step 'Local models (chat + embeddings)'
   $models = ollama list 2>$null
   if ($models -notmatch 'qwen2.5:3b') { ollama pull qwen2.5:3b } else { Write-Host 'qwen2.5:3b already installed' }
+  if ($models -notmatch 'nomic-embed-text') { ollama pull nomic-embed-text } else { Write-Host 'nomic-embed-text already installed' }
 }
 
 Write-Host "`nSetup complete. Start ACE with:  cd desktop; npm start" -ForegroundColor Green
