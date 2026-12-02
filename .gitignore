@@ -1,0 +1,32 @@
+# secrets
+.env
+*.env.local
+backend/.env
+
+# runtime data (database, models, voices, token)
+data/
+
+# python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# node
+node_modules/
+frontend/dist/
+desktop/out/
+desktop/dist/
+*.tsbuildinfo
+
+# os / editors
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# local tooling output
+.playwright-mcp/
