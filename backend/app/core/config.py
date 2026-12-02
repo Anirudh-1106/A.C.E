@@ -49,6 +49,22 @@ class Settings(BaseSettings):
     llm_temperature: float = 0.6
     history_window: int = Field(default=20, ge=2, le=200)
     memory_recall_limit: int = Field(default=6, ge=0, le=50)
+    # Optional specialist model for coding requests (e.g. "qwen2.5-coder:3b"); used only if installed.
+    code_model: str | None = None
+    # Provider to fall back to when the active one is unreachable (e.g. "openai_compat").
+    fallback_provider: Literal["ollama", "openai_compat"] | None = None
+
+    # --- semantic memory ----------------------------------------------------
+    embed_enabled: bool = True
+    embed_model: str = "nomic-embed-text"
+    # Calibrated on nomic-embed-text (see MemoryService.recall). Lower = more recall, more noise.
+    memory_min_similarity: float = Field(default=0.50, ge=0.0, le=1.0)
+
+    # --- tools / agent --------------------------------------------------------
+    tools_enabled: bool = True
+    max_tool_steps: int = Field(default=5, ge=1, le=10)
+    approval_timeout_s: float = Field(default=120.0, ge=5.0, le=900.0)
+    tool_timeout_s: float = Field(default=30.0, ge=1.0, le=300.0)
 
     # --- voice --------------------------------------------------------------
     stt_model: str = "base.en"
@@ -56,6 +72,10 @@ class Settings(BaseSettings):
     stt_compute_type: str = "int8"
     stt_language: str | None = "en"
     stt_beam_size: int = Field(default=1, ge=1, le=10)  # 1 = greedy (fastest)
+    # Wake word: VAD-gated clips -> Whisper tiny.en biased toward "ACE" -> phrase match.
+    wake_model: str = "tiny.en"
+    wake_hotwords: str = "ACE"
+    wake_phrases: list[str] = ["hey ace", "hi ace", "okay ace", "ok ace", "hey a c e"]
     tts_voice: str = "en_GB-alan-medium"
     tts_voices_dir: Path = REPO_DIR / "data" / "voices"
 

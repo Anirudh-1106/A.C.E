@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, LargeBinary, String, Text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -75,3 +75,34 @@ class AuditEntry(Base):
     risk: Mapped[int] = mapped_column(Integer, default=1)  # 1..4, see SECURITY.md
     outcome: Mapped[str] = mapped_column(String(16))  # success | failure | denied
     detail: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class MemoryVector(Base):
+    """Embedding of a memory for semantic recall (float32, L2-normalised)."""
+
+    __tablename__ = "memory_vectors"
+
+    memory_id: Mapped[int] = mapped_column(ForeignKey("memories.id", ondelete="CASCADE"), primary_key=True)
+    model: Mapped[str] = mapped_column(String(120))
+    dim: Mapped[int] = mapped_column(Integer)
+    vector: Mapped[bytes] = mapped_column(LargeBinary)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class ToolPermission(Base):
+    """Per-tool user override. A missing row means the tool's default (enabled)."""
+
+    __tablename__ = "tool_permissions"
+
+    tool: Mapped[str] = mapped_column(String(80), primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class AppState(Base):
+    """Small persistent key/value flags (e.g. automation paused)."""
+
+    __tablename__ = "app_state"
+
+    key: Mapped[str] = mapped_column(String(80), primary_key=True)
+    value: Mapped[str] = mapped_column(Text)

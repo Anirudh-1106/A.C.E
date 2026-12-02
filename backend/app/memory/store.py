@@ -71,6 +71,28 @@ class ConversationStore:
         res = await self.s.execute(select(Message).where(Message.conversation_id == conversation_id).order_by(Message.id))
         return list(res.scalars())
 
+    async def search(self, query: str, limit: int = 8, exclude_conversation: int | None = None) -> list[dict]:
+        """Keyword search across past user/assistant messages (FTS5, BM25 ranked)."""
+        q = fts_query(query)
+        if q is None:
+            return []
+        rows = await self.s.execute(
+            text(
+                "SELECT m.id, m.conversation_id, m.role, c.title, m.created_at, "
+                "snippet(messages_fts, 0, '[', ']', ' … ', 18) AS snip "
+                "FROM messages_fts JOIN messages m ON m.id = messages_fts.rowid "
+                "JOIN conversations c ON c.id = m.conversation_id "
+                "WHERE messages_fts MATCH :q AND m.role IN ('user','assistant') "
+                "AND (:ex IS NULL OR m.conversation_id != :ex) "
+                "ORDER BY bm25(messages_fts) LIMIT :lim"
+            ),
+            {"q": q, "ex": exclude_conversation, "lim": limit},
+        )
+        return [
+            {"message_id": r[0], "conversation_id": r[1], "role": r[2], "conversation": r[3], "at": str(r[4])[:16], "snippet": r[5]}
+            for r in rows
+        ]
+
     async def recent_messages(self, conversation_id: int, limit: int) -> list[Message]:
         res = await self.s.execute(
             select(Message)
@@ -198,6 +220,12 @@ class MemoryStore:
         res = await self.s.execute(select(Memory).where(Memory.id.in_(ids), self._not_expired()))
         by_id = {m.id: m for m in res.scalars()}
         return [by_id[i] for i in ids if i in by_id][:limit]
+
+    async def list_by_ids(self, ids: list[int]) -> list[Memory]:
+        if not ids:
+            return []
+        res = await self.s.execute(select(Memory).where(Memory.id.in_(ids), self._not_expired()))
+        return list(res.scalars())
 
     async def core_memories(self, limit: int = 5) -> list[Memory]:
         """High-importance preferences that should always be in context."""
