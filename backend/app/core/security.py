@@ -19,6 +19,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 ALLOWED_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
 PUBLIC_PATHS = {"/api/health"}  # liveness probe only, reveals nothing sensitive
+WS_TICKET_PATHS = {"/api/ws"}
 
 _CSP = (
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
@@ -64,15 +65,23 @@ class SecurityMiddleware:
             return
 
         headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers", [])}
+        path: str = scope.get("path", "")
+        is_ws = scope["type"] == "websocket"
+
         if not host_allowed(headers.get("host")):
-            if scope["type"] == "http":
+            if is_ws:
+                await send({"type": "websocket.close", "code": 4403})
+            else:
                 await _reject(send, 403, "forbidden_host", "Invalid Host header")
             return
 
-        path: str = scope.get("path", "")
-        if path.startswith("/api") and path not in PUBLIC_PATHS:
+        # The event socket authenticates with a single-use ticket (see security/tickets.py).
+        ticket_auth = is_ws and path in WS_TICKET_PATHS
+        if path.startswith("/api") and path not in PUBLIC_PATHS and not ticket_auth:
             if not token_matches(headers.get("authorization", ""), self._token_getter()):
-                if scope["type"] == "http":
+                if is_ws:
+                    await send({"type": "websocket.close", "code": 4401})
+                else:
                     await _reject(send, 401, "unauthorized", "Missing or invalid token")
                 return
 
