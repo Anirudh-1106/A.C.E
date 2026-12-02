@@ -60,8 +60,28 @@ Status legend: ✅ verified · 🟡 in progress · ⬜ not started · ⛔ blocke
 - Semantic recall thresholds were calibrated on a small set of measured cases with `nomic-embed-text`. Inference-style questions (allergy → "what foods should I avoid") sit near the threshold.
 - The 3B local model sometimes phrases memories in the third person ("user is allergic…"). The approval card shows the exact text before anything is saved.
 
-## Phase 3 — Computer Control ⬜
-App launcher (allow-listed), file operations scoped to granted directories, with a staging and undo log for moves, window management, clipboard, screenshots, Playwright browser automation, an execution history UI, and an emergency stop (global hotkey).
+## Phase 3 — Computer Control ✅ (v0.3.0, 2026-12-02)
+
+| # | Milestone | State | Evidence |
+|---|---|---|---|
+| 3.0 | Wake word rework after user feedback ("Ace", Hi/Hello/Hey Ace, chime, follow-up capture) | ✅ | Eval harness 84.4% / 0 false triggers; desktop end-to-end with WAV-as-microphone |
+| 3.1 | Scope guard + folder grants (picker, read-only) | ✅ | Traversal, junction, ADS, device-path tests |
+| 3.2 | File tools with journal, rollback, Recycle Bin, undo | ✅ | `test_phase3.py` + desktop end-to-end organise → undo |
+| 3.3 | Argument-based risk escalation | ✅ | Bulk move / organise apply require approval |
+| 3.4 | App launcher (Start Menu, blocklist), windows (list/focus/close) | ✅ | Live Notepad test |
+| 3.5 | Keyboard (named window, always asks, blocked combos, Unicode) | ✅ | Unit tests (surrogate pairs, blocked combos) |
+| 3.6 | Web search + page reading with SSRF guard | ✅ | 11 SSRF cases blocked; live search and fetch |
+| 3.7 | Playwright browser (visible, refs, asks for click/type, request guard) | ✅ | Live open/click; local network refused |
+| 3.8 | Tool groups per request; 8k context | ✅ | `test_groups_limit_offered_tools` |
+| 3.9 | Global emergency stop hotkey, Files/Activity UI with Undo | ✅ | Desktop end-to-end |
+
+**Not done in Phase 3 (moved later):** clipboard tools and screenshots go with Vision (Phase 4), where screen understanding needs them. Mouse-coordinate automation is deliberately omitted: it's unreliable without screen understanding, and keyboard + window + browser-element control covers the safer cases.
+
+**Known limitations:**
+- Wake-word accuracy is measured on synthetic voices. A bare "Ace" from two of the six voices was often misheard ("Peace", "Yes"); "Hey/Hi Ace" is more robust. Real-voice numbers still need the user's feedback (System → Wake diagnostics).
+- On this 8 GB laptop, apps can be slow to start or close under memory pressure. ACE reports "not confirmed" instead of claiming success.
+- DuckDuckGo may rate-limit; ACE reports it and never works around it.
+- A 3B model sometimes picks a suboptimal tool. Approvals and verification catch the consequential cases.
 
 ## Phase 4 — Vision & Spatial ⬜
 Webcam (explicit activation and visible indicator), MediaPipe Tasks (web) hand landmarks, One-Euro filter smoothing, gesture state machines (pinch with hysteresis, drag, two-hand scale, swipe, open-palm pause), calibration, debug overlay, R3F spatial workspace, OCR (Tesseract / RapidOCR), screen understanding with a local VLM (e.g. `moondream` / `qwen2.5vl` via Ollama).

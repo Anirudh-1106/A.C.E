@@ -27,6 +27,10 @@ if (-not (Test-Path $Py)) { python -m venv (Join-Path $Backend '.venv') }
 & $Py -m pip install -r (Join-Path $Backend 'requirements-dev.txt') --quiet
 if (-not $?) { throw 'pip install failed' }
 
+Step 'Automation browser (Playwright Chromium)'
+& $Py -m playwright install chromium
+if (-not $?) { Write-Warning 'Chromium download failed; browser automation will be unavailable until it succeeds.' }
+
 if (-not (Test-Path (Join-Path $Backend '.env'))) {
   Copy-Item (Join-Path $Backend '.env.example') (Join-Path $Backend '.env')
   Write-Host 'Created backend/.env from .env.example'

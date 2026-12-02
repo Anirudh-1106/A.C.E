@@ -21,8 +21,8 @@ The long-term roadmap has 17 feature modules: voice intelligence, a central reas
 |---|---|---|
 | 1 — Core Foundation | Backend, frontend, desktop shell, LLM provider abstraction, text + voice conversation, basic persistent memory | **✅ Complete (v0.1.0)** |
 | 2 — Intelligence & Memory | Semantic memory, tools + permission manager, approvals, routing, events, "Hey ACE" | **✅ Complete (v0.2.0)** |
-| 3 — Computer Control | Apps, files, browser automation, execution history | **Next** |
-| 4 — Vision & Spatial | Webcam, MediaPipe hand tracking, gestures, 3D workspace | Planned |
+| 3 — Computer Control | Scoped files with undo, apps/windows, keyboard, web, Playwright browser, global stop | **✅ Complete (v0.3.0)** |
+| 4 — Vision & Spatial | Screen understanding, OCR, webcam, MediaPipe hand tracking, gestures, 3D workspace | **Next** |
 | 5 — Personal & Developer | Calendar, reminders, email, research, coding assistant | Planned |
 | 6 — System & Environment | Hardware monitoring, MQTT, Home Assistant | Planned |
 | 7 — Mobile & Expansion | Flutter companion, AR groundwork | Planned |
@@ -83,9 +83,11 @@ powershell -File scripts\test.ps1 -Integration
 | Hands-free | Turn on **HANDS-FREE**: ACE listens again after every spoken reply |
 | Remember something | Say or type "remember that …", or use the **Memory** panel |
 | Switch model | Click **MODEL** in the top bar (local Ollama or a configured cloud endpoint) |
-| Wake word | Turn on **WAKE**, then say "Hey ACE" (or "Hey ACE, what time is it?") |
+| Wake word | Turn on **WAKE**, say **"Ace"** (or "Hey/Hi/Hello Ace"), wait for the chime, then ask. Or say it in one breath: "Ace, what time is it?" |
+| Let ACE use your files | **System → Files → Grant a folder…** ACE can't see anything you haven't granted. Every change can be undone there |
+| Computer tasks | "Organise my Downloads folder", "Open Spotify", "Search the web for …", "Type 'hello' into Notepad" (asks first) |
 | Approve actions | Changes to your data appear as an **Approval required** card. Nothing runs until you approve |
-| Emergency stop | **STOP** button or **Esc**: cancels generation, speech, microphone and every pending action |
+| Emergency stop | **STOP** button, **Esc**, or **Ctrl+Alt+Esc from anywhere**: cancels generation, speech, microphone and every pending action |
 | Permissions | **System → Permissions**: turn individual tools off, or pause all automation |
 
 ## Documentation

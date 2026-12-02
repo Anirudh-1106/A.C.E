@@ -1,4 +1,4 @@
-# A.C.E. HTTP API (v0.2.0)
+# A.C.E. HTTP API (v0.3.0)
 
 Base URL: `http://127.0.0.1:<port>/api` (desktop: random port, dev: `8765`).
 Interactive schema: `GET /api/docs` (requires the token, like every route except health).
@@ -51,7 +51,7 @@ Response: `application/x-ndjson`, one JSON event per line:
 | Event | Fields | When |
 |---|---|---|
 | `memory_saved` | `memory{id,content,category}` | The message was an explicit "remember that …" command and the write was verified |
-| `start` | `conversation_id, user_message_id, provider, model, intent, route, recalled_memory_ids[], tools[]` | Before generation |
+| `start` | `conversation_id, user_message_id, provider, model, intent, route, recalled_memory_ids[], tools[], tool_groups[]` | Before generation (only the tools for the detected groups are offered) |
 | `notice` | `message` | Failover to another provider, or the model can't use tools |
 | `delta` | `text` | Each streamed text fragment |
 | `tool_call` | `call_id, tool, args, risk, risk_label, summary` | The model requested a tool (validated) |
@@ -85,6 +85,17 @@ Message `status`: `complete` · `interrupted` · `error`. Tool records are store
 | GET | `/control` | `{paused, active_runs, pending_actions, tools_enabled}` |
 | POST | `/control/pause` | `{"paused": bool}`: pause all automation (persisted). Pausing also denies pending actions |
 | POST | `/control/stop` | **Emergency stop**: cancel all generations and deny all pending actions |
+
+## Files (Phase 3)
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/files/grants` | Granted folders `{id, path, writable, exists}` |
+| POST | `/files/grants` | `{"path", "writable"}`. Validated: no drive roots, system folders, user-profile root or ACE data (422 `out_of_scope`) |
+| DELETE | `/files/grants/{id}` | Revoke (audited) |
+| GET | `/files/history?limit=` | File-change batches `{batch, at, status, undoable, ops[]}` |
+| POST | `/files/history/{batch}/undo` | Reverse a batch (moves back, created items to the Recycle Bin, empty folders removed) |
+| GET | `/files/apps` | Applications ACE may launch (Start Menu minus blocked categories) |
 
 ## Live events (WebSocket)
 

@@ -11,7 +11,7 @@ INTELLIGENCE      Orchestrator (agent loop) · intent · model router · provide
       │
 CORE SERVICES     Memory (hybrid) · Tool registry · Permission manager · Approvals · Event bus · Audit · Scheduler*
       │
-EXECUTION         Desktop* · Browser* · Files* · Terminal* · Integrations*
+EXECUTION         Files (scoped, journaled) · Apps/windows · Keyboard · Web · Browser (Playwright) · Integrations*
       │
 OUTPUT            TTS (Piper) · Desktop UI · Notifications* · Spatial workspace*
 ```
@@ -94,7 +94,13 @@ user text ─► intent (deterministic) ─► memory command? ─► MemoryServ
 | `memory/service.py` | Single write path for memories, hybrid recall, index |
 | `memory/embeddings.py` | Local embeddings (Ollama) |
 | `core/events.py` | In-process pub/sub → `/api/ws` |
-| `voice/wake.py` | Wake-phrase matching over Whisper tiny transcripts |
+| `voice/wake.py` | Name-based wake matching ("Ace", greeting-gated variants) over Whisper tiny transcripts |
+| `system/paths.py` | Filesystem scope guard (grants, traversal/junction/ADS/device defences) |
+| `system/files.py` | File operations, journal, rollback, undo, organise plan |
+| `system/desktop.py` | Start Menu app index + blocklist, windows (user32), keyboard (SendInput) |
+| `system/web.py` | Search, page reading, SSRF guard |
+| `system/browser.py` | Playwright in a dedicated thread, element refs, request guard |
+| `tools/builtin/computer.py` | The 26 Phase 3 tools (groups: files, apps, keyboard, web, browser) |
 
 ## 4. Data model (SQLite)
 
@@ -108,6 +114,8 @@ memory_vectors(memory_id→memories, model, dim, vector BLOB float32, updated_at
 messages_fts  (FTS5 over messages.content)                                         -- migration v2
 tool_permissions(tool, enabled, updated_at)                                        -- v0.2
 app_state(key, value)            -- e.g. automation_paused                         -- v0.2
+granted_folders(id, path, writable, created_at)                                    -- v0.3
+file_ops(id, batch, op, src, dst, status, created_at)    -- undo journal         -- v0.3
 schema_meta(key='version', value)
 ```
 

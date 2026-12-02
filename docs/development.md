@@ -36,6 +36,16 @@ scripts\test.ps1               # unit tests: backend (pytest) + frontend (tsc + 
 scripts\test.ps1 -Integration  # + real Ollama, Piper -> Whisper round-trip
 ```
 
+## Testing voice end to end without a person
+
+```powershell
+# Dev-only: Electron uses the WAV file as the microphone (ignored unless ACE_DEV=1)
+$env:ACE_DEV='1'; $env:ACE_FAKE_MIC_WAV='C:\temp\hey_ace.wav'; $env:ACE_WAKE_DEBUG='true'
+cd desktop; npx electron .
+```
+
+Wake-word accuracy is measured with `cd backend; .venv\Scripts\python -m tools.wake_eval`. It needs extra Piper voices in `data/eval_voices` and caches transcripts per configuration in `data/eval_corpus`.
+
 ## Configuration
 
 All settings are `ACE_*` environment variables, usually in `backend/.env`. See [`backend/.env.example`](../backend/.env.example).
@@ -51,6 +61,8 @@ All settings are `ACE_*` environment variables, usually in `backend/.env`. See [
 | `av>=16` breaks faster-whisper 1.2.1 (`TypeError: open() got an unexpected keyword argument 'metadata_errors'`) | `av` pinned to 15.1.0 in `requirements.txt` |
 | Vitest fails with `Cannot read properties of undefined (reading 'config')` when the shell's cwd uses a lower-case drive letter (`e:\`) | Run from `E:\…`. `scripts\test.ps1` normalises this |
 | npm sometimes skips Electron's binary download | `setup.ps1` runs `node node_modules\electron\install.js` |
+| Windows 11 apps can take many seconds to start or close when RAM is low (measured: Notepad took 31 s to close with 0.8 GB free) | Tools wait for responsiveness and report "not confirmed" instead of claiming success |
+| DuckDuckGo shows a bot challenge to browser-impersonating User-Agents | ACE identifies itself honestly (`compatible; ACE-Assistant`) |
 | Whisper runs on the CPU, not the RTX 3050 | Deliberate: 4 GB VRAM is reserved for the LLM, and GPU Whisper on Windows needs extra cuDNN DLLs |
 
 ## Project layout
