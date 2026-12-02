@@ -15,7 +15,7 @@ class ProviderRegistry:
         key = settings.openai_api_key.get_secret_value() if settings.openai_api_key else None
         self._providers: dict[str, LLMProvider] = {
             "ollama": OllamaProvider(
-                settings.ollama_url, settings.ollama_model, settings.llm_timeout_s, settings.llm_temperature
+                settings.ollama_url, settings.ollama_model, settings.llm_timeout_s, settings.llm_temperature, settings.ollama_num_ctx
             ),
             "openai_compat": OpenAICompatProvider(
                 settings.openai_base_url, settings.openai_model, key, settings.llm_timeout_s, settings.llm_temperature

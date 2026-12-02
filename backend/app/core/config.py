@@ -41,6 +41,8 @@ class Settings(BaseSettings):
     llm_provider: Literal["ollama", "openai_compat"] = "ollama"
     ollama_url: str = "http://127.0.0.1:11434"
     ollama_model: str = "qwen2.5:3b"
+    # Context window. Tool schemas + memories + history need more than Ollama's default.
+    ollama_num_ctx: int = Field(default=8192, ge=2048, le=131072)
     # Any OpenAI-compatible endpoint: Groq, OpenRouter, Gemini (openai compat), LM Studio…
     openai_base_url: str = "https://api.groq.com/openai/v1"
     openai_model: str = "llama-3.1-8b-instant"
@@ -64,7 +66,9 @@ class Settings(BaseSettings):
     tools_enabled: bool = True
     max_tool_steps: int = Field(default=5, ge=1, le=10)
     approval_timeout_s: float = Field(default=120.0, ge=5.0, le=900.0)
-    tool_timeout_s: float = Field(default=30.0, ge=1.0, le=300.0)
+    tool_timeout_s: float = Field(default=45.0, ge=1.0, le=300.0)
+    allow_keyboard_control: bool = True  # type_text / press_keys (always need approval)
+    browser_headless: bool = False  # visible by default so the user can watch and take over
 
     # --- voice --------------------------------------------------------------
     stt_model: str = "base.en"
@@ -72,10 +76,12 @@ class Settings(BaseSettings):
     stt_compute_type: str = "int8"
     stt_language: str | None = "en"
     stt_beam_size: int = Field(default=1, ge=1, le=10)  # 1 = greedy (fastest)
-    # Wake word: VAD-gated clips -> Whisper tiny.en biased toward "ACE" -> phrase match.
+    # Wake word: VAD-gated clips -> small Whisper biased toward the name -> "addressed by name" match.
+    # Triggers on "<name>" as the first word, optionally after a greeting (hey/hi/hello/okay…).
     wake_model: str = "tiny.en"
     wake_hotwords: str = "ACE"
-    wake_phrases: list[str] = ["hey ace", "hi ace", "okay ace", "ok ace", "hey a c e"]
+    wake_names: list[str] = ["ace"]
+    wake_debug: bool = False  # log wake transcripts (privacy: off by default)
     tts_voice: str = "en_GB-alan-medium"
     tts_voices_dir: Path = REPO_DIR / "data" / "voices"
 

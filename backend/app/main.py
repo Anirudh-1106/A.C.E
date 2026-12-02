@@ -11,11 +11,11 @@ from app import __version__
 import anyio
 
 from app.api.deps import Services
-from app.api.routes import chat, control, memories, system, voice
+from app.api.routes import chat, control, files, memories, system, voice
 from app.brain.orchestrator import Orchestrator
 from app.brain.providers.registry import ProviderRegistry
 from app.brain.router import ModelRouter
-from app.core.config import Settings, get_settings
+from app.core.config import BACKEND_DIR, Settings, get_settings
 from app.core.errors import install_error_handlers
 from app.core.events import EventBus
 from app.core.logging import configure_logging, get_logger
@@ -26,12 +26,17 @@ from app.memory.service import MemoryService
 from app.memory.store import MemoryStore
 from app.security.approvals import ApprovalBroker
 from app.security.permissions import PermissionManager
+from app.system.browser import BrowserController
+from app.system.desktop import AppIndex
+from app.system.files import FileService
+from app.system.web import WebClient
 from app.tools.builtin import default_registry
 from app.voice.stt import SpeechToText
 from app.voice.tts import TextToSpeech
 from app.voice.wake import WakeWordDetector
 
 log = get_logger("main")
+BACKEND_ENV = BACKEND_DIR / ".env"
 
 
 def build_services(settings: Settings) -> Services:
@@ -41,6 +46,13 @@ def build_services(settings: Settings) -> Services:
     embedder = OllamaEmbedder(settings.ollama_url, settings.embed_model) if settings.embed_enabled else None
     memory = MemoryService(db.sessionmaker, embedder, events, min_similarity=settings.memory_min_similarity)
     tools = default_registry()
+    if not settings.allow_keyboard_control:
+        for name in ("type_text", "press_keys"):
+            tools._tools.pop(name, None)
+    files = FileService(db.sessionmaker, protected=[settings.data_dir, BACKEND_ENV])
+    web = WebClient()
+    browser = BrowserController(headless=settings.browser_headless)
+    apps = AppIndex()
     permissions = PermissionManager(db.sessionmaker, events)
     approvals = ApprovalBroker(events, settings.approval_timeout_s)
     whisper_dir = settings.data_dir / "models" / "whisper"
@@ -59,11 +71,16 @@ def build_services(settings: Settings) -> Services:
         permissions=permissions,
         approvals=approvals,
         orchestrator=Orchestrator(
-            settings, db.sessionmaker, ModelRouter(settings, providers), memory, tools, permissions, approvals
+            settings, db.sessionmaker, ModelRouter(settings, providers), memory, tools, permissions, approvals,
+            files=files, web=web, browser=browser, apps=apps,
         ),
         stt=stt,
         tts=TextToSpeech(settings.tts_voices_dir, settings.tts_voice),
-        wake=WakeWordDetector(wake_stt, settings.wake_phrases, settings.wake_hotwords),
+        wake=WakeWordDetector(wake_stt, settings.wake_names, settings.wake_hotwords, command_stt=stt, debug=settings.wake_debug),
+        files=files,
+        web=web,
+        browser=browser,
+        apps=apps,
     )
 
 
@@ -77,6 +94,7 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
     async def lifespan(app: FastAPI):
         await svc.db.init()
         await svc.permissions.load()
+        await svc.files.load()
         async with svc.db.sessionmaker() as s:
             purged = await MemoryStore(s).purge_expired()
         log.info(
@@ -90,6 +108,8 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
             yield
             tg.cancel_scope.cancel()
         svc.approvals.deny_all()
+        await anyio.to_thread.run_sync(svc.browser.shutdown)
+        await svc.web.aclose()
         await svc.providers.aclose()
         if svc.embedder is not None:
             await svc.embedder.aclose()
@@ -109,7 +129,7 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
     install_error_handlers(app)
 
     api = APIRouter(prefix="/api")
-    for r in (system.router, chat.router, memories.router, voice.router, control.router):
+    for r in (system.router, chat.router, memories.router, voice.router, control.router, files.router):
         api.include_router(r)
     app.include_router(api)
 

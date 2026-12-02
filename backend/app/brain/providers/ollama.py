@@ -25,10 +25,11 @@ def _to_ollama(m: ChatMessage) -> dict[str, Any]:
 class OllamaProvider:
     name = "ollama"
 
-    def __init__(self, base_url: str, model: str, timeout_s: float = 120.0, temperature: float = 0.6):
+    def __init__(self, base_url: str, model: str, timeout_s: float = 120.0, temperature: float = 0.6, num_ctx: int = 8192):
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.temperature = temperature
+        self.num_ctx = num_ctx
         self._client = httpx.AsyncClient(
             base_url=self.base_url,
             timeout=httpx.Timeout(connect=5.0, read=timeout_s, write=15.0, pool=5.0),
@@ -47,7 +48,7 @@ class OllamaProvider:
             "model": use_model,
             "messages": [_to_ollama(m) for m in messages],
             "stream": True,
-            "options": {"temperature": self.temperature if temperature is None else temperature},
+            "options": {"temperature": self.temperature if temperature is None else temperature, "num_ctx": self.num_ctx},
             "keep_alive": "15m",
         }
         if tools:

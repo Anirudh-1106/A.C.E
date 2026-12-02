@@ -28,7 +28,7 @@ from typing import Any
 import anyio
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from app.brain.intent import Intent, classify
+from app.brain.intent import Intent, classify, tool_groups
 from app.brain.prompts import build_system_prompt, wrap_tool_result
 from app.brain.providers.base import ChatMessage, ToolCall, ToolsUnsupported, args_as_dict
 from app.brain.router import ModelRouter
@@ -79,6 +79,11 @@ class Orchestrator:
         tools: ToolRegistry,
         permissions: PermissionManager,
         approvals: ApprovalBroker,
+        *,
+        files=None,
+        web=None,
+        browser=None,
+        apps=None,
     ):
         self.settings = settings
         self.sessionmaker = sessionmaker
@@ -87,6 +92,10 @@ class Orchestrator:
         self.tools = tools
         self.permissions = permissions
         self.approvals = approvals
+        self.files = files
+        self.web = web
+        self.browser = browser
+        self.apps = apps
         self.runs: dict[str, Run] = {}
 
     def cancel_all(self) -> int:
@@ -131,7 +140,8 @@ class Orchestrator:
 
         tools_on = self.settings.tools_enabled and not self.permissions.paused
         enabled = {t.name for t in self.tools.all() if self.permissions.is_enabled(t.name)}
-        tool_specs = self.tools.specs(enabled) if tools_on and enabled else None
+        groups = tool_groups(user_text)
+        tool_specs = self.tools.specs(enabled, groups) if tools_on and enabled else None
 
         routes = await self.router.routes(intent.intent)
         route = routes[0]
@@ -145,7 +155,8 @@ class Orchestrator:
                 "intent": intent.intent.value,
                 "route": route.reason,
                 "recalled_memory_ids": [m.id for m in recalled],
-                "tools": sorted(enabled) if tool_specs else [],
+                "tools": sorted(t["function"]["name"] for t in tool_specs) if tool_specs else [],
+                "tool_groups": sorted(groups),
             },
         )
 
@@ -155,7 +166,10 @@ class Orchestrator:
         messages: list[ChatMessage] = [ChatMessage("system", system)]
         messages += [ChatMessage(m.role, m.content) for m in history if m.role in ("user", "assistant") and m.content]  # type: ignore[arg-type]
 
-        ctx = ToolContext(self.settings, self.sessionmaker, self.memory, conversation_id=conv_id)
+        ctx = ToolContext(
+            self.settings, self.sessionmaker, self.memory, files=self.files, web=self.web, browser=self.browser,
+            apps=self.apps, conversation_id=conv_id,
+        )
         parts: list[str] = []
         tool_records: list[dict[str, Any]] = []
         status = "interrupted"
@@ -265,14 +279,15 @@ class Orchestrator:
             return
 
         summary = tool.describe_call(args)
-        yield ChatEvent("tool_call", {**base, "args": args.model_dump(), "risk": tool.risk, "risk_label": RISK_LABELS[tool.risk], "summary": summary})
+        risk = tool.effective_risk(args)
+        yield ChatEvent("tool_call", {**base, "args": args.model_dump(), "risk": risk, "risk_label": RISK_LABELS[risk], "summary": summary})
 
-        verdict = self.permissions.evaluate(tool, tainted=ctx.tainted)
+        verdict = self.permissions.evaluate(tool, tainted=ctx.tainted, args=args)
         outcome = "executed"
         verdict_reason = verdict.reason
         if verdict.decision == Decision.CONFIRM:
             action = self.approvals.create(
-                tool=tool.name, risk=tool.risk, summary=summary, args=args.model_dump(), reason=verdict.reason,
+                tool=tool.name, risk=risk, summary=summary, args=args.model_dump(), reason=verdict.reason,
                 conversation_id=ctx.conversation_id,
             )
             yield ChatEvent("approval_required", {**base, "action": action.public()})
@@ -290,7 +305,7 @@ class Orchestrator:
                 with anyio.CancelScope(shield=True):
                     async with self.sessionmaker() as s:
                         await audit.record(
-                            s, actor="ace", action=f"tool.{tool.name}", target=summary[:200], risk=tool.risk,
+                            s, actor="ace", action=f"tool.{tool.name}", target=summary[:200], risk=risk,
                             outcome="denied", detail="cancelled before approval",
                         )
                 raise
@@ -307,7 +322,7 @@ class Orchestrator:
 
         if outcome == "denied":
             async with self.sessionmaker() as s:
-                await audit.record(s, actor="ace", action=f"tool.{tool.name}", target=summary[:200], risk=tool.risk, outcome="denied", detail=verdict_reason)
+                await audit.record(s, actor="ace", action=f"tool.{tool.name}", target=summary[:200], risk=risk, outcome="denied", detail=verdict_reason)
             records.append({"tool": tool.name, "summary": summary, "ok": False, "outcome": "denied", "reason": verdict_reason})
             yield ChatEvent("tool_result", {**base, "ok": False, "outcome": "denied", "summary": f"Not run: {verdict_reason}"})
             yield tool_msg(wrap_tool_result(f"NOT EXECUTED - {verdict_reason}. Tell the user; do not retry.", ok=False, untrusted=False))
@@ -318,7 +333,7 @@ class Orchestrator:
             ctx.tainted = True
         async with self.sessionmaker() as s:
             await audit.record(
-                s, actor="ace", action=f"tool.{tool.name}", target=summary[:200], risk=tool.risk,
+                s, actor="ace", action=f"tool.{tool.name}", target=summary[:200], risk=risk,
                 outcome="success" if result.ok else "failure", detail=None if result.ok else result.content[:300],
             )
         short = result.content if len(result.content) <= 160 else result.content[:157] + "..."

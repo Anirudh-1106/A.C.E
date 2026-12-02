@@ -23,3 +23,9 @@ ctranslate2==4.9.1
 av==15.1.0
 piper-tts==1.8.0
 onnxruntime==1.32.0
+
+# --- computer control (Phase 3) ---
+# Browser automation; after install run: python -m playwright install chromium
+playwright==1.65.3
+# Deletion always goes to the Recycle Bin, never permanent
+send2trash==2.2.0

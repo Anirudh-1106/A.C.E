@@ -47,6 +47,42 @@ def extract_memory_command(text: str) -> str | None:
     return fact[:1000]
 
 
+# Tool groups offered per request. A small local model chooses tools far more
+# reliably from 6-10 relevant tools than from 30, and the prompt stays short.
+# "core" (time, math, memory) is always offered.
+_GROUPS: dict[str, re.Pattern[str]] = {
+    "files": re.compile(
+        r"\b(files?|folders?|director(y|ies)|documents?|downloads?|desktop|pdfs?|docx?|txt|csv|rename|move|copy|"
+        r"organi[sz]e|tidy|sort|clean ?up|delete|trash|recycle|create (a )?(folder|file)|save (it )?(to|as)|undo|"
+        r"[a-z]:\\|\.\w{2,4}\b)",
+        re.IGNORECASE,
+    ),
+    "apps": re.compile(
+        r"\b(open|launch|start|run|close|quit|exit|switch to|focus|bring up|window|windows|app|application|program|"
+        r"notepad|calculator|paint|explorer|settings|spotify|chrome|edge|firefox|vs ?code|word|excel|powerpoint|teams|"
+        r"discord|whatsapp|telegram|zoom|steam|vlc)\b",
+        re.IGNORECASE,
+    ),
+    "keyboard": re.compile(r"\b(type|write .* into|press|shortcut|hotkey|keyboard|ctrl|alt\+|enter key)\b", re.IGNORECASE),
+    "web": re.compile(
+        r"\b(search|look ?up|google|web|internet|online|website|site|url|link|https?://|www\.|news|latest|today'?s|weather|"
+        r"price|score|who is|what is the current|wikipedia|article|read (this|the) page)\b",
+        re.IGNORECASE,
+    ),
+    "browser": re.compile(r"\b(browser|click|fill|form|sign up|log ?in|navigate|go to|book|add to cart|tab)\b", re.IGNORECASE),
+}
+
+
+def tool_groups(text: str) -> set[str]:
+    groups = {"core"}
+    for name, pat in _GROUPS.items():
+        if pat.search(text):
+            groups.add(name)
+    if "browser" in groups:
+        groups.add("web")
+    return groups
+
+
 def classify(text: str) -> IntentResult:
     if fact := extract_memory_command(text):
         return IntentResult(Intent.MEMORY_COMMAND, fact)
