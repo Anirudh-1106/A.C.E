@@ -1,0 +1,25 @@
+# A.C.E. backend runtime dependencies (all free / open source).
+# Versions are pinned to a set verified together on Windows 11 / Python 3.12.
+
+# --- web / api ---
+fastapi==0.165.0
+uvicorn[standard]==0.55.0
+pydantic==2.14.4
+pydantic-settings==2.16.3
+python-multipart==0.0.34
+httpx==0.29.0
+anyio==4.16.0
+
+# --- persistence ---
+SQLAlchemy[asyncio]==2.1.9
+aiosqlite==0.22.1
+greenlet==3.5.6
+
+# --- voice ---
+faster-whisper==1.2.1
+ctranslate2==4.9.1
+# av>=16 removed the `metadata_errors` argument that faster-whisper 1.2.1 passes
+# to av.open(), which makes transcription fail with TypeError. Keep this pinned.
+av==15.1.0
+piper-tts==1.8.0
+onnxruntime==1.32.0
