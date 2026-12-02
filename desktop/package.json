@@ -1,0 +1,14 @@
+{
+  "name": "ace-desktop",
+  "private": true,
+  "version": "0.1.0",
+  "description": "A.C.E. desktop shell - manages the local backend and hosts the UI",
+  "main": "main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "dev": "set ACE_DEV=1&& electron ."
+  },
+  "devDependencies": {
+    "electron": "^45.6.0"
+  }
+}
