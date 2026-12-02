@@ -106,3 +106,28 @@ class AppState(Base):
 
     key: Mapped[str] = mapped_column(String(80), primary_key=True)
     value: Mapped[str] = mapped_column(Text)
+
+
+class GrantedFolder(Base):
+    """A folder the user explicitly allowed ACE's file tools to use."""
+
+    __tablename__ = "granted_folders"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    path: Mapped[str] = mapped_column(String(1024), unique=True)
+    writable: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class FileOp(Base):
+    """Journal of file changes made by ACE, grouped into undoable batches."""
+
+    __tablename__ = "file_ops"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    batch: Mapped[str] = mapped_column(String(32), index=True)
+    op: Mapped[str] = mapped_column(String(16))  # move | mkdir | write | copy | trash
+    src: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    dst: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    status: Mapped[str] = mapped_column(String(16), default="done")  # done | undone | failed
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
