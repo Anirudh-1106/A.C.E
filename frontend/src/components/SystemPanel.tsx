@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, type AuditEntry } from '../services/api'
 import { useAce } from '../store/useAce'
+import { FilesSection } from './FilesSection'
 import { PermissionsSection } from './PermissionsSection'
 
 const RISK = ['', 'read-only', 'reversible', 'sensitive', 'destructive']
@@ -16,7 +17,7 @@ function Row({ k, v, tone }: { k: string; v: React.ReactNode; tone?: 'good' | 'w
 }
 
 export function SystemPanel() {
-  const { status, backendOk, prefs, setPrefs, refreshStatus, eventsOk } = useAce()
+  const { status, backendOk, prefs, setPrefs, refreshStatus, eventsOk, wakeStats, wake } = useAce()
   const [audit, setAudit] = useState<AuditEntry[]>([])
 
   useEffect(() => {
@@ -62,7 +63,13 @@ export function SystemPanel() {
               v={v?.tts_ready ? `Piper · ${v.tts_default}` : 'Piper voice missing - using system voice'}
               tone={v?.tts_ready ? 'good' : 'warn'}
             />
-            <Row k="Wake word" v={`“Hey ACE” · whisper ${status?.wake_model ?? ''} · ${status?.wake_loaded ? 'loaded' : 'loads when enabled'}`} />
+            <Row k="Wake word" v={`“Ace” · whisper ${status?.wake_model ?? ''} · ${status?.wake_loaded ? 'loaded' : 'loads when enabled'}`} />
+            {wakeStats && (
+              <Row
+                k="Wake diagnostics"
+                v={`${wake} · ${wakeStats.clips} clips · ${wakeStats.detections} detected · ${wakeStats.dropped} dropped · last ${wakeStats.lastResult ?? '-'}${wakeStats.lastMs ? ` (${wakeStats.lastMs} ms)` : ''}`}
+              />
+            )}
             <div className="mt-3 flex items-center gap-3 text-sm">
               <label htmlFor="speed" className="text-mute">
                 Speaking speed
@@ -99,6 +106,7 @@ export function SystemPanel() {
           </section>
         </div>
 
+        <FilesSection />
         <PermissionsSection />
 
         <section className="glass mt-4 rounded-xl p-5">

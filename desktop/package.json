@@ -1,7 +1,7 @@
 {
   "name": "ace-desktop",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "A.C.E. desktop shell - manages the local backend and hosts the UI",
   "main": "main/main.js",
   "scripts": {

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { protectBackslashes } from '../services/markdown'
 import { useAce, type UiMessage } from '../store/useAce'
 import { ApprovalTray } from './ApprovalTray'
 import { CoreOrb, phaseLabel } from './CoreOrb'
@@ -12,7 +13,7 @@ const SUGGESTIONS = [
   'Explain how a transformer neural network works, briefly.',
   'Remember that I prefer concise answers.',
   'What is 48271 multiplied by 9137?',
-  'What did we talk about earlier?',
+  'Organise my Downloads folder',
 ]
 
 function MessageView({ m }: { m: UiMessage }) {
@@ -47,7 +48,7 @@ function MessageView({ m }: { m: UiMessage }) {
                 ),
               }}
             >
-              {m.content}
+              {protectBackslashes(m.content)}
             </Markdown>
           ) : m.status === 'streaming' && !(m.steps ?? []).length ? (
             <span className="label animate-pulse">Thinking…</span>
@@ -184,7 +185,7 @@ export function ChatView() {
         <div className="mt-2 flex justify-center gap-4 font-mono text-[10.5px] text-dim">
           <span>Enter send · Shift+Enter newline</span>
           <span>Ctrl+Space talk</span>
-          <span>Esc stop</span>
+          <span>Esc stop{typeof window !== 'undefined' && window.aceDesktop ? ` · ${window.aceDesktop.emergencyStopHotkey} anywhere` : ''}</span>
         </div>
       </div>
     </div>

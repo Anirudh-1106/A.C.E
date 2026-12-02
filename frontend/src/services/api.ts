@@ -77,6 +77,19 @@ export interface PendingAction {
   conversation_id: number | null
   created_at: string
 }
+export interface FolderGrant {
+  id: number
+  path: string
+  writable: boolean
+  exists: boolean
+}
+export interface FileBatch {
+  batch: string
+  at: string
+  status: string
+  undoable: boolean
+  ops: { op: string; src: string | null; dst: string | null; status: string }[]
+}
 export interface MemoryHit extends Memory {
   score: number
   similarity: number | null
@@ -202,5 +215,11 @@ export const api = {
     request<{ id: string; approved: boolean }>(`/actions/${encodeURIComponent(id)}`, { method: 'POST', body: json({ approve }) }),
   setPaused: (paused: boolean) => request<{ paused: boolean }>('/control/pause', { method: 'POST', body: json({ paused }) }),
   emergencyStop: () => request<{ cancelled_runs: number; denied_actions: number }>('/control/stop', { method: 'POST' }),
+  grants: () => request<FolderGrant[]>('/files/grants'),
+  addGrant: (path: string, writable = true) => request<FolderGrant>('/files/grants', { method: 'POST', body: json({ path, writable }) }),
+  removeGrant: (id: number) => request<void>(`/files/grants/${id}`, { method: 'DELETE' }),
+  fileHistory: () => request<FileBatch[]>('/files/history'),
+  undoFiles: (batch: string) => request<{ notes: string[] }>(`/files/history/${encodeURIComponent(batch)}/undo`, { method: 'POST' }),
+  apps: () => request<{ count: number; apps: string[] }>('/files/apps'),
   wsTicket: () => request<{ ticket: string; expires_in: number }>('/ws-ticket', { method: 'POST' }),
 }
