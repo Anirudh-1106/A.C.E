@@ -42,6 +42,11 @@ async def status(svc: Services = Depends(services), s: AsyncSession = Depends(db
             tts_ready=svc.tts.default_voice in voices,
         ),
         memory_count=await MemoryStore(s).count(),
+        memory_index=await svc.memory.index_stats(),
+        paused=svc.permissions.paused,
+        tools_enabled=svc.settings.tools_enabled,
+        wake_model=svc.wake.stt.model_name,
+        wake_loaded=svc.wake.stt.loaded,
     )
 
 
@@ -53,6 +58,7 @@ async def providers(svc: Services = Depends(services)):
 @router.post("/providers/select", response_model=ProviderOut)
 async def select_provider(body: ProviderSelect, svc: Services = Depends(services), s: AsyncSession = Depends(db_session)):
     svc.providers.select(body.provider, body.model)
+    svc.events.publish("provider.changed", provider=body.provider, model=svc.providers.active.model)
     await audit.record(
         s, actor="user", action="provider.select", target=f"{body.provider}:{svc.providers.active.model}", outcome="success"
     )

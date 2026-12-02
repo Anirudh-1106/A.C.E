@@ -37,6 +37,26 @@ async def transcribe(request: Request, audio: UploadFile, svc: Services = Depend
     return TranscriptOut(text=t.text, language=t.language, duration_s=t.duration_s, processing_ms=t.processing_ms)
 
 
+_WAKE_MAX_BYTES = 512 * 1024  # a few seconds of 16 kHz PCM
+
+
+@router.post("/wake")
+async def wake(audio: UploadFile, svc: Services = Depends(services)) -> dict:
+    """Check a short speech clip for "Hey ACE". The transcript is returned only on detection."""
+    ctype = (audio.content_type or "").split(";")[0].strip().lower()
+    if ctype and ctype not in _ALLOWED_AUDIO:
+        raise ValidationFailed(f"Unsupported audio type '{ctype}'")
+    data = await _read_limited(audio, _WAKE_MAX_BYTES)
+    r = await svc.wake.detect(data)
+    return {"detected": r.detected, "command": r.command if r.detected else None}
+
+
+@router.post("/wake/warmup", status_code=202)
+async def wake_warmup(svc: Services = Depends(services)) -> dict:
+    await svc.wake.stt.warmup()
+    return {"loaded": svc.wake.stt.loaded}
+
+
 @router.post("/speak")
 async def speak(body: SpeakRequest, svc: Services = Depends(services)) -> Response:
     if len(body.text) > svc.settings.max_tts_chars:

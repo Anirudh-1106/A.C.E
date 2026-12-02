@@ -95,11 +95,24 @@ class VoiceStatus(BaseModel):
     tts_ready: bool
 
 
+class MemoryIndexStatus(BaseModel):
+    enabled: bool
+    model: str | None
+    indexed: int
+    total: int
+    error: str | None
+
+
 class StatusOut(BaseModel):
     version: str
     provider: ProviderOut
     voice: VoiceStatus
     memory_count: int
+    memory_index: MemoryIndexStatus
+    paused: bool
+    tools_enabled: bool
+    wake_model: str
+    wake_loaded: bool
 
 
 # ---- voice --------------------------------------------------------------------

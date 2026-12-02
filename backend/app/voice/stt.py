@@ -72,7 +72,7 @@ class SpeechToText:
                 log.info("whisper model loaded", extra={"ctx": {"model": self.model_name, "s": round(time.perf_counter() - t0, 2)}})
         return self._model
 
-    def _transcribe_sync(self, audio: bytes) -> Transcript:
+    def _transcribe_sync(self, audio: bytes, hotwords: str | None = None, vad: bool = True) -> Transcript:
         model = self._ensure_model()
         t0 = time.perf_counter()
         try:
@@ -80,9 +80,11 @@ class SpeechToText:
                 io.BytesIO(audio),
                 language=self.language,
                 beam_size=self.beam_size,
-                vad_filter=True,
-                vad_parameters={"min_silence_duration_ms": 400},
+                vad_filter=vad,
+                vad_parameters={"min_silence_duration_ms": 400} if vad else None,
                 condition_on_previous_text=False,
+                hotwords=hotwords,
+                without_timestamps=True,
             )
             text = " ".join(s.text.strip() for s in segments).strip()
         except Exception as e:  # noqa: BLE001 - PyAV decode errors etc.
@@ -94,11 +96,15 @@ class SpeechToText:
             processing_ms=int((time.perf_counter() - t0) * 1000),
         )
 
-    async def transcribe(self, audio: bytes) -> Transcript:
+    async def transcribe(self, audio: bytes, *, hotwords: str | None = None, vad: bool = True) -> Transcript:
         if len(audio) < 256:
             raise ValidationFailed("Audio is empty or too short")
         async with self._busy:
-            return await anyio.to_thread.run_sync(self._transcribe_sync, audio)
+            return await anyio.to_thread.run_sync(self._transcribe_sync, audio, hotwords, vad)
+
+    @property
+    def busy(self) -> bool:
+        return self._busy.value == 0
 
     async def warmup(self) -> None:
         async with self._busy:
