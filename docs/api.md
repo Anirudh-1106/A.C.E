@@ -1,4 +1,4 @@
-# A.C.E. HTTP API (v0.1.0)
+# A.C.E. HTTP API (v0.2.0)
 
 Base URL: `http://127.0.0.1:<port>/api` (desktop: random port, dev: `8765`).
 Interactive schema: `GET /api/docs` (requires the token, like every route except health).
@@ -51,8 +51,13 @@ Response: `application/x-ndjson`, one JSON event per line:
 | Event | Fields | When |
 |---|---|---|
 | `memory_saved` | `memory{id,content,category}` | The message was an explicit "remember that …" command and the write was verified |
-| `start` | `conversation_id, user_message_id, provider, model, recalled_memory_ids[]` | Before generation |
+| `start` | `conversation_id, user_message_id, provider, model, intent, route, recalled_memory_ids[], tools[]` | Before generation |
+| `notice` | `message` | Failover to another provider, or the model can't use tools |
 | `delta` | `text` | Each streamed text fragment |
+| `tool_call` | `call_id, tool, args, risk, risk_label, summary` | The model requested a tool (validated) |
+| `approval_required` | `call_id, tool, action{id,summary,risk,reason,…}` | The run is paused until `POST /actions/{id}` |
+| `approval_resolved` | `call_id, action_id, approved, reason` | `approved`, `denied`, `timeout`, `emergency_stop` |
+| `tool_result` | `call_id, tool, ok, outcome, summary, data?` | `outcome`: `executed`, `denied`, `invalid_args`, `unknown_tool` |
 | `done` | `message_id, status, conversation_id` | Generation completed |
 | `error` | `code, message, message_id` | The provider failed. The reply is saved with `status:"error"` |
 
@@ -67,7 +72,34 @@ Response: `application/x-ndjson`, one JSON event per line:
 | PATCH | `/conversations/{id}` | `{"title": "..."}` |
 | DELETE | `/conversations/{id}` | Deletes the conversation and its messages (audited, risk 2) |
 
-Message `status`: `complete` · `interrupted` · `error`.
+Message `status`: `complete` · `interrupted` · `error`. Tool records are stored as `role: "tool"` messages (JSON content) and are never sent back to the model as history.
+
+## Agent control
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/actions/pending` | Actions awaiting the user's decision |
+| POST | `/actions/{id}` | `{"approve": true\|false}` (audited). 404 if expired or already decided |
+| GET | `/tools` | Tools with risk category, `always_confirm`, `enabled` |
+| PUT | `/tools/{name}` | `{"enabled": bool}`: grant or revoke a tool (audited, persisted) |
+| GET | `/control` | `{paused, active_runs, pending_actions, tools_enabled}` |
+| POST | `/control/pause` | `{"paused": bool}`: pause all automation (persisted). Pausing also denies pending actions |
+| POST | `/control/stop` | **Emergency stop**: cancel all generations and deny all pending actions |
+
+## Live events (WebSocket)
+
+1. `POST /ws-ticket` (authenticated) → `{"ticket", "expires_in": 30}`
+2. Connect `ws://127.0.0.1:<port>/api/ws?ticket=<ticket>`. The ticket is single-use; a bad ticket or Host gets close code 4401 or 4403.
+3. The first message is `{"type":"hello","paused","pending":[…]}`, followed by events:
+
+| Event | Fields |
+|---|---|
+| `action.pending` / `action.resolved` | `action` / `id, approved, reason` |
+| `memory.changed` | `action` (`create`, `update`, `delete`, `delete_all`), `id` |
+| `permissions.changed` | `tool, enabled` |
+| `automation.paused` | `paused` |
+| `control.stopped` | `cancelled, denied` |
+| `provider.changed` | `provider, model` |
 
 ## Memory
 
@@ -79,6 +111,9 @@ Message `status`: `complete` · `interrupted` · `error`.
 | DELETE | `/memories/{id}` | 204 |
 | DELETE | `/memories?confirm=DELETE_ALL` | Deletes everything. The confirm token is required (risk 4) |
 | GET | `/memories/export` | JSON download, format `ace-memories/v1` |
+| GET | `/memories/search?q=&limit=` | Hybrid semantic + keyword recall, with `score`, `similarity` and `keyword` |
+| GET | `/memories/index` | Semantic index status `{enabled, model, indexed, total, error}` |
+| POST | `/memories/index/rebuild` | Embed memories that have no vector yet |
 
 Categories: `preference`, `personal`, `project`, `fact`, `other`. Importance 5 memories are always included in context. Other memories are recalled by relevance.
 
@@ -90,5 +125,7 @@ Categories: `preference`, `personal`, `project`, `fact`, `other`. Importance 5 m
 | POST | `/voice/speak` | `{"text" (≤1200), "voice"?, "speed" 0.5-2, "volume" 0-2}` → `audio/wav` |
 | GET | `/voice/voices` | Installed Piper voices |
 | POST | `/voice/warmup` | Preload the Whisper model |
+| POST | `/voice/wake` | multipart `audio` (≤ 512 KB WAV clip) → `{detected, command}`. Never returns a transcript unless the wake phrase was detected |
+| POST | `/voice/wake/warmup` | Preload the wake-word model |
 
 Audio is processed in memory and never written to disk.

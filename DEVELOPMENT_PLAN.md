@@ -35,8 +35,30 @@ Status legend: ✅ verified · 🟡 in progress · ⬜ not started · ⛔ blocke
 
 **Explicitly deferred from Phase 1:** the "Hey ACE" wake word. OpenWakeWord has no stock model for this phrase, so it needs a custom model trained on synthetic data (planned for Phase 2). Phase 1 uses push-to-talk plus a hands-free *continuous conversation* mode.
 
-## Phase 2 — Intelligence & Memory ⬜
-Semantic memory (sqlite-vec + `nomic-embed-text` via Ollama), memory suggestions that require approval, tool registry with JSON-schema tools, permission manager (risk categories 1–4), intent recognition, planner/executor loop with verification, model routing, WebSocket event bus, custom "Hey ACE" wake word, Alembic migrations.
+## Phase 2 — Intelligence & Memory ✅ (v0.2.0, 2026-12-02)
+
+| # | Milestone | State | Evidence |
+|---|---|---|---|
+| 2.1 | Versioned schema migrations (v1 → v2), idempotent, upgrade existing DBs | ✅ | `test_migrations_idempotent_and_upgrade_v1` |
+| 2.2 | Semantic memory: `nomic-embed-text` vectors + FTS5, fused with RRF, keyword fallback, background backfill | ✅ | Live test: "what's my pet's name?" → "My dog is called Bruno"; "what foods should I avoid" → peanut allergy; unrelated → nothing |
+| 2.3 | Tool registry (JSON-schema, validated args, timeouts, never crashes the loop) + 6 built-in tools | ✅ | `test_agent.py` |
+| 2.4 | Permission manager: risk categories 1–4, per-tool revoke, pause (persisted), taint escalation | ✅ | Unit tests + permissions UI checked in the browser |
+| 2.5 | Approvals: deny-by-default, timeout, emergency stop, audit of cancelled attempts | ✅ | 6 approval tests + browser end-to-end check |
+| 2.6 | Agent loop: plan → act → verify, bounded steps, results wrapped and verified | ✅ | Live: qwen2.5:3b chose `calculate` and reported the exact product |
+| 2.7 | Intent recognition + model routing (code model, provider failover, no-tools fallback) | ✅ | `test_code_intent…`, `test_failover…`, `test_tools_unsupported…` |
+| 2.8 | WebSocket event bus with single-use tickets | ✅ | `test_ws_requires_ticket…`; connects in Electron; tickets redacted in logs |
+| 2.9 | "Hey ACE" wake word (VAD clips → Whisper tiny.en + hotwords) | ✅* | Live: detected with command extraction; near-misses rejected |
+| 2.10 | UI: tool steps, approval tray, STOP, pause, permissions, semantic search, wake toggle | ✅ | vitest (10) + browser and Electron end-to-end checks |
+
+**Design decisions that differ from the original plan:**
+- *sqlite-vec → numpy cosine over SQLite BLOBs.* Loading a SQLite extension through aiosqlite is fragile on Windows. At personal scale (thousands of memories) brute force takes milliseconds and needs no native extension.
+- *Alembic → a small built-in migration runner.* The schema is tiny and mostly raw SQL (FTS5 and triggers). Migrations are ordered and append-only in `memory/database.py`.
+- *Custom OpenWakeWord model → Whisper keyword spotting.* Training a custom OpenWakeWord model needs hours of compute and gigabytes of negative data. Whisper tiny.en with hotwords reached 12/12 detection and 0/16 false positives on synthetic speech and runs entirely locally.
+
+**\* Known limitations:**
+- The wake word is validated on synthetic (Piper) speech, not yet on a human voice and room noise. The phrases are configurable (`ACE_WAKE_PHRASES`).
+- Semantic recall thresholds were calibrated on a small set of measured cases with `nomic-embed-text`. Inference-style questions (allergy → "what foods should I avoid") sit near the threshold.
+- The 3B local model sometimes phrases memories in the third person ("user is allergic…"). The approval card shows the exact text before anything is saved.
 
 ## Phase 3 — Computer Control ⬜
 App launcher (allow-listed), file operations scoped to granted directories, with a staging and undo log for moves, window management, clipboard, screenshots, Playwright browser automation, an execution history UI, and an emergency stop (global hotkey).

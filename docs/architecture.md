@@ -5,11 +5,11 @@
 ```
 USER INPUT        mic · keyboard · mouse · webcam · (mobile)
       │
-PERCEPTION        STT (faster-whisper) · wake word* · hand tracking* · vision*
+PERCEPTION        STT (faster-whisper) · wake word (whisper tiny) · hand tracking* · vision*
       │
-INTELLIGENCE      Orchestrator · provider abstraction · context builder · planner* · intent*
+INTELLIGENCE      Orchestrator (agent loop) · intent · model router · provider abstraction · context builder
       │
-CORE SERVICES     Memory · Tool registry* · Permission manager · Scheduler* · Audit log
+CORE SERVICES     Memory (hybrid) · Tool registry · Permission manager · Approvals · Event bus · Audit · Scheduler*
       │
 EXECUTION         Desktop* · Browser* · Files* · Terminal* · Integrations*
       │
@@ -59,6 +59,43 @@ In development, Vite (`localhost:5173`) proxies `/api` to the backend and adds t
 | `security/audit.py` | Append-only audit log of consequential actions. |
 | `api/` | HTTP routers (health, chat, conversations, memories, voice, system). |
 
+## 3b. Agent loop (Phase 2)
+
+```
+user text ─► intent (deterministic) ─► memory command? ─► MemoryService (verified write)
+                    │
+                    ▼
+     context: persona + core/recalled memories (hybrid) + history
+                    │
+                    ▼
+        ┌─► router picks provider/model ─► stream ─► text deltas ─► UI / TTS
+        │                                    │
+        │                               tool calls
+        │                                    ▼
+        │   registry.parse_args ─► PermissionManager.evaluate(tool, tainted)
+        │          │ ALLOW            │ CONFIRM                 │ DENY
+        │          │                  ▼                         │
+        │          │      ApprovalBroker (deny by default,      │
+        │          │      timeout, emergency stop)              │
+        │          ▼                  ▼                         ▼
+        │      registry.execute (timeout, contained) ─► audit ─► verified result
+        │                                    │  (untrusted ⇒ taint run)
+        └──────── tool message back to model ◄┘   (≤ ACE_MAX_TOOL_STEPS; last step: no tools)
+```
+
+| Module | Responsibility |
+|---|---|
+| `brain/intent.py` | Deterministic intent: memory commands, code vs general |
+| `brain/router.py` | Model choice (code specialist), failover order |
+| `tools/` | `Tool` contract, registry, built-ins |
+| `security/permissions.py` | Policy over risk categories, revocation, pause, taint |
+| `security/approvals.py` | Human-in-the-loop approvals |
+| `security/tickets.py` | Single-use WebSocket tickets |
+| `memory/service.py` | Single write path for memories, hybrid recall, index |
+| `memory/embeddings.py` | Local embeddings (Ollama) |
+| `core/events.py` | In-process pub/sub → `/api/ws` |
+| `voice/wake.py` | Wake-phrase matching over Whisper tiny transcripts |
+
 ## 4. Data model (SQLite)
 
 ```
@@ -67,6 +104,11 @@ messages(id, conversation_id→conversations, role, content, provider, model, cr
 memories(id, content, category, source, importance, created_at, updated_at, expires_at)
 memories_fts  (FTS5 external-content index over memories.content, kept in sync by triggers)
 audit_log(id, ts, actor, action, target, risk, outcome, detail)
+memory_vectors(memory_id→memories, model, dim, vector BLOB float32, updated_at)     -- v0.2
+messages_fts  (FTS5 over messages.content)                                         -- migration v2
+tool_permissions(tool, enabled, updated_at)                                        -- v0.2
+app_state(key, value)            -- e.g. automation_paused                         -- v0.2
+schema_meta(key='version', value)
 ```
 
 Conversation history (short-term memory) is separate from **long-term memories**. Only memories the user creates or approves are injected into future prompts.

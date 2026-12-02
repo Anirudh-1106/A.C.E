@@ -20,8 +20,8 @@ The long-term roadmap has 17 feature modules: voice intelligence, a central reas
 | Phase | Scope | State |
 |---|---|---|
 | 1 — Core Foundation | Backend, frontend, desktop shell, LLM provider abstraction, text + voice conversation, basic persistent memory | **✅ Complete (v0.1.0)** |
-| 2 — Intelligence & Memory | Semantic memory, tool registry, intent, planning, model selection | Planned |
-| 3 — Computer Control | Apps, files, browser automation, permission manager UI | Planned |
+| 2 — Intelligence & Memory | Semantic memory, tools + permission manager, approvals, routing, events, "Hey ACE" | **✅ Complete (v0.2.0)** |
+| 3 — Computer Control | Apps, files, browser automation, execution history | **Next** |
 | 4 — Vision & Spatial | Webcam, MediaPipe hand tracking, gestures, 3D workspace | Planned |
 | 5 — Personal & Developer | Calendar, reminders, email, research, coding assistant | Planned |
 | 6 — System & Environment | Hardware monitoring, MQTT, Home Assistant | Planned |
@@ -35,7 +35,8 @@ See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) for the detailed milestone plan a
 |---|---|
 | Backend | Python 3.12, FastAPI, Pydantic, SQLAlchemy (async) + SQLite |
 | LLM | Ollama (local, default `qwen2.5:3b`) · any OpenAI-compatible endpoint (Groq / OpenRouter / Gemini free tiers) |
-| Speech-to-text | faster-whisper (local, CPU int8) |
+| Speech-to-text | faster-whisper (local, CPU int8); wake word via Whisper tiny.en |
+| Semantic memory | nomic-embed-text (Ollama) + SQLite FTS5, hybrid recall |
 | Text-to-speech | Piper (local neural TTS), browser speech synthesis as fallback |
 | Frontend | React, TypeScript, Vite, Tailwind CSS |
 | Desktop shell | Electron (context-isolated, sandboxed renderer) |
@@ -73,7 +74,7 @@ powershell -File scripts\dev.ps1
 powershell -File scripts\test.ps1 -Integration
 ```
 
-### Using ACE (Phase 1)
+### Using ACE
 
 | Action | How |
 |---|---|
@@ -82,6 +83,10 @@ powershell -File scripts\test.ps1 -Integration
 | Hands-free | Turn on **HANDS-FREE**: ACE listens again after every spoken reply |
 | Remember something | Say or type "remember that …", or use the **Memory** panel |
 | Switch model | Click **MODEL** in the top bar (local Ollama or a configured cloud endpoint) |
+| Wake word | Turn on **WAKE**, then say "Hey ACE" (or "Hey ACE, what time is it?") |
+| Approve actions | Changes to your data appear as an **Approval required** card. Nothing runs until you approve |
+| Emergency stop | **STOP** button or **Esc**: cancels generation, speech, microphone and every pending action |
+| Permissions | **System → Permissions**: turn individual tools off, or pause all automation |
 
 ## Documentation
 

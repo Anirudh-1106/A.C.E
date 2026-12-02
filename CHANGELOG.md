@@ -2,6 +2,31 @@
 
 All entries are verified by tests or a manual end-to-end check. Format: [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.0] - 2026-12-02 - Phase 2: Intelligence & Memory
+
+### Added
+- **Agent loop:** the model can request tools. Each call is validated, checked by the permission manager, approved if needed, executed with a timeout, verified and audited, and the verified result is returned to the model. Steps are bounded, and the last step forces a plain answer.
+- **Tools:** `get_current_datetime`, `calculate` (an AST-whitelisted interpreter, not `eval`, with exponent, factorial and length limits), `search_memory`, `save_memory` (always asks), `forget_memory` (sensitive, asks, deletion verified) and `search_conversations` (results marked untrusted).
+- **Permission manager:** risk categories 1–4, per-tool enable/disable, persisted "pause all automation", and **taint escalation**: after untrusted content enters a run, every action above read-only needs approval.
+- **Approvals:** deny-by-default broker with timeout. The emergency stop (`POST /api/control/stop`, **STOP** button, or **Esc**) cancels generations and denies all pending actions. Cancelled attempts are audited too.
+- **Semantic memory:** local `nomic-embed-text` embeddings, hybrid recall (cosine + FTS5 BM25 fused with RRF), a relative-margin threshold calibrated on real scores, keyword-only fallback when the embedder is offline, background index backfill, and a memory panel that searches by meaning.
+- **Intent and routing:** deterministic memory-command intent, a code-specialist model when configured and installed, provider failover, and an automatic retry without tools for models that lack function calling.
+- **Live events:** a WebSocket event bus (`/api/ws`) authenticated with single-use 30 s tickets. Memory, permission, approval and pause changes update the UI live.
+- **"Hey ACE" wake word:** an AudioWorklet capture with pre-roll and VAD segmentation sends 16 kHz WAV clips to Whisper `tiny.en` (hotword "ACE") for local phrase matching. A command spoken in the same breath ("Hey ACE, what time is it") runs directly. No transcript is returned unless the wake phrase was detected.
+- Versioned schema migrations (v2 adds full-text search over conversations).
+
+### Fixed during verification
+- "remember nothing" was treated as a memory command, so facts now need at least two words.
+- A partial reply on client abort was saved only at garbage collection: the inner generator is now closed deterministically.
+- An approval cancelled by disconnect was not audited.
+- WebSocket tickets appeared in access logs, so `ticket=` is now redacted.
+- Interrupted tool steps stayed "awaiting approval" in the UI.
+- The semantic threshold of 0.58 (from synthetic data) missed real matches, so it was recalibrated to 0.50 plus a relative window.
+
+### Verified
+- 78 backend unit tests, 7 live integration tests (real qwen2.5:3b tool use, nomic semantic recall, Piper and Whisper, wake word) and 10 frontend tests.
+- Browser end-to-end checks of the calculator, approve-to-save memory, semantic search, emergency stop during approval and permission toggles. In Electron: a ticketed WebSocket and a tool call (17⁵ = 1,419,857).
+
 ## [0.1.0] - 2026-12-02 - Phase 1: Core Foundation
 
 ### Added
