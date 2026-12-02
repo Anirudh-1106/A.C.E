@@ -34,8 +34,12 @@ class ToolRegistry:
     def all(self) -> list[Tool]:
         return list(self._tools.values())
 
-    def specs(self, enabled: set[str] | None = None) -> list[dict[str, Any]]:
-        return [t.spec() for t in self._tools.values() if enabled is None or t.name in enabled]
+    def specs(self, enabled: set[str] | None = None, groups: set[str] | None = None) -> list[dict[str, Any]]:
+        return [
+            t.spec()
+            for t in self._tools.values()
+            if (enabled is None or t.name in enabled) and (groups is None or t.group in groups)
+        ]
 
     def parse_args(self, tool: Tool, raw: dict[str, Any] | str | None):
         """Validate model-supplied arguments. Raises ValueError with a model-readable message."""

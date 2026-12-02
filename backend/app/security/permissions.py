@@ -81,22 +81,23 @@ class PermissionManager:
         self.paused = paused
         self.events.publish("automation.paused", paused=paused)
 
-    def evaluate(self, tool: Tool, *, tainted: bool) -> Verdict:
+    def evaluate(self, tool: Tool, *, tainted: bool, args=None) -> Verdict:
+        risk = tool.effective_risk(args)
         if self.paused:
             return Verdict(Decision.DENY, "automation is paused by the user")
         if not self.is_enabled(tool.name):
             return Verdict(Decision.DENY, f"the user has disabled the '{tool.name}' tool")
-        if tool.risk == READ_ONLY:
+        if risk == READ_ONLY:
             return Verdict(Decision.ALLOW, "read-only")
-        if tool.risk == REVERSIBLE:
+        if risk == REVERSIBLE:
             if tool.always_confirm:
                 return Verdict(Decision.CONFIRM, "requires approval")
             if tainted:
                 return Verdict(Decision.CONFIRM, "untrusted content is in context")
             return Verdict(Decision.ALLOW, "reversible")
-        if tool.risk == SENSITIVE:
-            return Verdict(Decision.CONFIRM, "sensitive action")
-        if tool.risk == DESTRUCTIVE:
+        if risk == SENSITIVE:
+            return Verdict(Decision.CONFIRM, "sensitive action" if risk == tool.risk else "large or sensitive change")
+        if risk == DESTRUCTIVE:
             if not self.allow_destructive:
                 return Verdict(Decision.DENY, "destructive actions are disabled")
             return Verdict(Decision.CONFIRM, "destructive action")

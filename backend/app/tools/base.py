@@ -54,6 +54,19 @@ class Tool:
     always_confirm: bool = False
     # Short human description of a pending call, shown on the approval card.
     summarize: Callable[[BaseModel], str] | None = None
+    # Tool group, offered to the model only when the request is about it (see brain/intent.py).
+    group: str = "core"
+    # Argument-dependent risk: may RAISE the category for a specific call
+    # (e.g. moving many files). Never lowers it.
+    escalate: Callable[[BaseModel], int] | None = None
+
+    def effective_risk(self, args: BaseModel | None) -> int:
+        if args is None or self.escalate is None:
+            return self.risk
+        try:
+            return max(self.risk, int(self.escalate(args)))
+        except Exception:  # noqa: BLE001 - a broken escalator must fail safe
+            return max(self.risk, SENSITIVE)
 
     def spec(self) -> dict[str, Any]:
         """OpenAI/Ollama function-calling schema."""
