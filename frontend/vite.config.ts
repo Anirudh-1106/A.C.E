@@ -29,6 +29,7 @@ export default defineConfig({
       '/api': {
         target: BACKEND,
         changeOrigin: true,
+        ws: true, // /api/ws events (authenticated by single-use ticket, not the token)
         configure(proxy) {
           const p = proxy as unknown as { on(ev: 'proxyReq', fn: (req: ClientRequest) => void): void }
           p.on('proxyReq', (req) => req.setHeader('Authorization', `Bearer ${readToken()}`))

@@ -84,8 +84,10 @@ function ModelPicker() {
 }
 
 export function TopBar() {
-  const { backendOk, phase, prefs, setPrefs } = useAce()
+  const { backendOk, phase, prefs, setPrefs, paused, pending, wake, wakeEnabled, setWake, emergencyStop } = useAce()
   const micLive = phase === 'listening'
+  const busy = phase !== 'idle' || pending.length > 0
+  const wakeLabel = { off: 'WAKE', starting: 'WAKE …', listening: 'HEY ACE', paused: 'HEY ACE', error: 'WAKE ✕' }[wake]
 
   return (
     <header className="flex h-14 shrink-0 items-center gap-2 border-b border-line/50 px-5">
@@ -103,6 +105,25 @@ export function TopBar() {
           <span className="live-dot h-1.5 w-1.5 rounded-full bg-bad" aria-hidden /> MIC LIVE
         </Pill>
       )}
+      {paused && (
+        <Pill tone="warn">
+          <span className="h-1.5 w-1.5 rounded-full bg-warn" aria-hidden /> AUTOMATION PAUSED
+        </Pill>
+      )}
+      <button
+        onClick={() => void setWake(!wakeEnabled)}
+        aria-pressed={wakeEnabled}
+        title={
+          wakeEnabled
+            ? 'Listening locally for “Hey ACE” (only short speech clips are checked on this computer). Click to turn off.'
+            : 'Turn on “Hey ACE” wake word (uses the microphone continuously while on)'
+        }
+      >
+        <Pill tone={wakeEnabled ? 'warn' : 'mute'}>
+          {wakeEnabled && <span className={`h-1.5 w-1.5 rounded-full bg-warn ${wake === 'listening' ? 'live-dot' : ''}`} aria-hidden />}
+          {wakeLabel}
+        </Pill>
+      </button>
       <Pill tone={backendOk ? 'good' : backendOk === false ? 'bad' : 'mute'}>
         <span className={`h-1.5 w-1.5 rounded-full ${backendOk ? 'bg-good' : backendOk === false ? 'bg-bad' : 'bg-dim'}`} />
         {backendOk ? 'CORE ONLINE' : backendOk === false ? 'CORE OFFLINE' : 'CONNECTING'}
@@ -126,6 +147,16 @@ export function TopBar() {
         <Pill tone={prefs.handsFree ? 'ace' : 'mute'}>
           <Loop width={14} height={14} /> HANDS-FREE
         </Pill>
+      </button>
+      <button
+        onClick={() => void emergencyStop()}
+        title="Emergency stop (Esc): cancels generation, speech, microphone and every pending action"
+        aria-label="Emergency stop"
+        className={`rounded-full border px-3 py-1 font-mono text-[11px] font-semibold tracking-wider transition-colors ${
+          busy ? 'border-bad/60 bg-bad/15 text-bad hover:bg-bad/25' : 'border-line/70 text-dim hover:border-bad/40 hover:text-bad'
+        }`}
+      >
+        STOP
       </button>
     </header>
   )

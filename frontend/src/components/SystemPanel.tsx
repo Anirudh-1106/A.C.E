@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, type AuditEntry } from '../services/api'
 import { useAce } from '../store/useAce'
+import { PermissionsSection } from './PermissionsSection'
 
 const RISK = ['', 'read-only', 'reversible', 'sensitive', 'destructive']
 
@@ -15,7 +16,7 @@ function Row({ k, v, tone }: { k: string; v: React.ReactNode; tone?: 'good' | 'w
 }
 
 export function SystemPanel() {
-  const { status, backendOk, prefs, setPrefs, refreshStatus } = useAce()
+  const { status, backendOk, prefs, setPrefs, refreshStatus, eventsOk } = useAce()
   const [audit, setAudit] = useState<AuditEntry[]>([])
 
   useEffect(() => {
@@ -38,6 +39,18 @@ export function SystemPanel() {
             <Row k="Model" v={status?.provider.model ?? '-'} />
             <Row k="Model state" v={status?.provider.detail ?? '-'} tone={status?.provider.available ? 'good' : 'warn'} />
             <Row k="Stored memories" v={status?.memory_count ?? '-'} />
+            <Row
+              k="Semantic index"
+              v={
+                status?.memory_index.enabled
+                  ? status.memory_index.error
+                    ? 'keyword-only (embedder offline)'
+                    : `${status.memory_index.indexed}/${status.memory_index.total} · ${status.memory_index.model}`
+                  : 'disabled'
+              }
+              tone={status?.memory_index.error ? 'warn' : status?.memory_index.enabled ? 'good' : undefined}
+            />
+            <Row k="Live events" v={eventsOk ? 'connected' : 'reconnecting'} tone={eventsOk ? 'good' : 'warn'} />
           </section>
 
           <section className="glass rounded-xl p-5">
@@ -49,6 +62,7 @@ export function SystemPanel() {
               v={v?.tts_ready ? `Piper · ${v.tts_default}` : 'Piper voice missing - using system voice'}
               tone={v?.tts_ready ? 'good' : 'warn'}
             />
+            <Row k="Wake word" v={`“Hey ACE” · whisper ${status?.wake_model ?? ''} · ${status?.wake_loaded ? 'loaded' : 'loads when enabled'}`} />
             <div className="mt-3 flex items-center gap-3 text-sm">
               <label htmlFor="speed" className="text-mute">
                 Speaking speed
@@ -85,20 +99,22 @@ export function SystemPanel() {
           </section>
         </div>
 
+        <PermissionsSection />
+
         <section className="glass mt-4 rounded-xl p-5">
           <div className="flex items-center justify-between">
             <div className="label">Audit log</div>
             <span className="font-mono text-[10.5px] text-dim">records actions, never message content</span>
           </div>
-          <table className="mt-3 w-full text-left text-[12.5px]">
+          <table className="mt-3 w-full table-fixed text-left text-[12.5px] [&_td]:pr-4 [&_th]:pr-4">
             <thead className="label">
               <tr>
-                <th className="py-1.5 font-normal">Time</th>
-                <th className="font-normal">Actor</th>
-                <th className="font-normal">Action</th>
+                <th className="w-[180px] py-1.5 font-normal">Time</th>
+                <th className="w-[64px] font-normal">Actor</th>
+                <th className="w-[170px] font-normal">Action</th>
                 <th className="font-normal">Target</th>
-                <th className="font-normal">Risk</th>
-                <th className="font-normal">Outcome</th>
+                <th className="w-[96px] font-normal">Risk</th>
+                <th className="w-[80px] font-normal">Outcome</th>
               </tr>
             </thead>
             <tbody className="font-mono">
@@ -113,8 +129,8 @@ export function SystemPanel() {
                 <tr key={a.id} className="border-t border-line/40">
                   <td className="py-1.5 text-dim">{new Date(a.ts).toLocaleString()}</td>
                   <td>{a.actor}</td>
-                  <td className="text-ace-hi">{a.action}</td>
-                  <td className="text-mute">{a.target ?? '-'}</td>
+                  <td className="truncate text-ace-hi">{a.action}</td>
+                  <td className="truncate text-mute" title={a.target ?? undefined}>{a.target ?? '-'}</td>
                   <td className={a.risk >= 3 ? 'text-warn' : 'text-mute'}>{RISK[a.risk] ?? a.risk}</td>
                   <td className={a.outcome === 'success' ? 'text-good' : 'text-bad'}>{a.outcome}</td>
                 </tr>

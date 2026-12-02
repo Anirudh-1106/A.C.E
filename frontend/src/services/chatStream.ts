@@ -1,4 +1,4 @@
-import { toApiError } from './api'
+import { toApiError, type PendingAction } from './api'
 
 export type ChatEvent =
   | { type: 'memory_saved'; memory: { id: number; content: string; category: string } }
@@ -8,9 +8,32 @@ export type ChatEvent =
       user_message_id: number
       provider: string
       model: string
+      intent: string
+      route: string
       recalled_memory_ids: number[]
+      tools: string[]
     }
+  | { type: 'notice'; message: string }
   | { type: 'delta'; text: string }
+  | {
+      type: 'tool_call'
+      call_id: string
+      tool: string
+      args: Record<string, unknown>
+      risk: number
+      risk_label: string
+      summary: string
+    }
+  | { type: 'approval_required'; call_id: string; tool: string; action: PendingAction }
+  | { type: 'approval_resolved'; call_id: string; tool: string; action_id: string; approved: boolean; reason: string }
+  | {
+      type: 'tool_result'
+      call_id: string
+      tool: string
+      ok: boolean
+      outcome: 'executed' | 'denied' | 'invalid_args' | 'unknown_tool'
+      summary: string
+    }
   | { type: 'done'; message_id: number | null; status: string; conversation_id: number }
   | { type: 'error'; code: string; message: string; message_id: number | null }
 

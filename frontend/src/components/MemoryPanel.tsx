@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, type Memory, type MemoryCategory } from '../services/api'
+import { api, type Memory, type MemoryCategory, type MemoryHit } from '../services/api'
 import { useAce } from '../store/useAce'
 import { Download, Edit, Plus, Trash, X } from './Icons'
 
@@ -24,7 +24,8 @@ function Importance({ value, onChange }: { value: number; onChange?: (v: number)
 
 export function MemoryPanel() {
   const refreshStatus = useAce((s) => s.refreshStatus)
-  const [items, setItems] = useState<Memory[]>([])
+  const memoryRev = useAce((s) => s.memoryRev)
+  const [items, setItems] = useState<(Memory | MemoryHit)[]>([])
   const [filter, setFilter] = useState<MemoryCategory | ''>('')
   const [q, setQ] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -33,12 +34,18 @@ export function MemoryPanel() {
 
   const load = useCallback(async () => {
     try {
-      setItems(await api.memories({ category: filter || undefined, q: q || undefined }))
+      // With a query, use the same hybrid (semantic + keyword) recall ACE uses in conversation.
+      const list = q.trim()
+        ? (await api.searchMemories(q.trim())).filter((m) => !filter || m.category === filter)
+        : await api.memories({ category: filter || undefined })
+      setItems(list)
       setError(null)
     } catch (e) {
       setError((e as Error).message)
     }
-  }, [filter, q])
+    // memoryRev: reload when memories change anywhere (chat, tools, other windows)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filter, q, memoryRev])
 
   useEffect(() => {
     const t = setTimeout(() => void load(), 150)
@@ -152,8 +159,8 @@ export function MemoryPanel() {
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Search…"
-            className="ml-auto w-48 rounded-md border border-line bg-deep px-3 py-1 text-xs outline-none focus:border-ace/50"
+            placeholder="Search by meaning…"
+            className="ml-auto w-56 rounded-md border border-line bg-deep px-3 py-1 text-xs outline-none focus:border-ace/50"
             aria-label="Search memories"
           />
         </div>
@@ -194,7 +201,13 @@ export function MemoryPanel() {
                     <div className="mt-1.5 flex items-center gap-3 font-mono text-[10.5px] text-dim">
                       <span className="text-ace-lo">{m.category}</span>
                       <Importance value={m.importance} onChange={(importance) => void run(() => api.updateMemory(m.id, { importance }))} />
-                      <span>{m.source === 'chat_explicit' ? 'from chat' : 'added manually'}</span>
+                      <span>{m.source === 'chat_explicit' ? 'from chat' : m.source === 'ace_suggested' ? 'suggested by ACE · approved' : 'added manually'}</span>
+                      {'score' in m && (
+                        <span className="text-ace-lo">
+                          {m.similarity !== null ? `match ${(m.similarity * 100).toFixed(0)}%` : ''}
+                          {m.keyword ? ' · keyword' : ''}
+                        </span>
+                      )}
                       <span>{new Date(m.updated_at).toLocaleDateString()}</span>
                     </div>
                   </div>

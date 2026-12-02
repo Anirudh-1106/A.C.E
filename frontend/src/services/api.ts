@@ -1,7 +1,7 @@
 // Typed client for the local ACE backend. All calls are same-origin (/api).
 // Auth is injected by Electron (or the Vite dev proxy), never by this code.
 
-export type Role = 'user' | 'assistant' | 'system'
+export type Role = 'user' | 'assistant' | 'system' | 'tool'
 export type MessageStatus = 'complete' | 'interrupted' | 'error'
 export type MemoryCategory = 'preference' | 'personal' | 'project' | 'fact' | 'other'
 
@@ -53,6 +53,34 @@ export interface Status {
     tts_ready: boolean
   }
   memory_count: number
+  memory_index: { enabled: boolean; model: string | null; indexed: number; total: number; error: string | null }
+  paused: boolean
+  tools_enabled: boolean
+  wake_model: string
+  wake_loaded: boolean
+}
+export interface ToolInfo {
+  name: string
+  description: string
+  risk: number
+  risk_label: string
+  always_confirm: boolean
+  enabled: boolean
+}
+export interface PendingAction {
+  id: string
+  tool: string
+  risk: number
+  summary: string
+  args: Record<string, unknown>
+  reason: string
+  conversation_id: number | null
+  created_at: string
+}
+export interface MemoryHit extends Memory {
+  score: number
+  similarity: number | null
+  keyword: boolean
 }
 export interface AuditEntry {
   id: number
@@ -154,5 +182,25 @@ export const api = {
     return res.blob()
   },
   warmupStt: () => request<{ stt_loaded: boolean }>('/voice/warmup', { method: 'POST' }),
+  warmupWake: () => request<{ loaded: boolean }>('/voice/wake/warmup', { method: 'POST' }),
+  wake: (wav: Blob) => {
+    const fd = new FormData()
+    fd.append('audio', wav, 'clip.wav')
+    return request<{ detected: boolean; command: string | null }>('/voice/wake', { method: 'POST', body: fd })
+  },
   audit: (limit = 100) => request<AuditEntry[]>(`/audit?limit=${limit}`),
+
+  searchMemories: (q: string, limit = 12) => request<MemoryHit[]>(`/memories/search?q=${encodeURIComponent(q)}&limit=${limit}`),
+  memoryIndex: () => request<Status['memory_index']>('/memories/index'),
+  rebuildMemoryIndex: () => request<Status['memory_index'] & { indexed: number }>('/memories/index/rebuild', { method: 'POST' }),
+
+  tools: () => request<ToolInfo[]>('/tools'),
+  setTool: (name: string, enabled: boolean) =>
+    request<{ name: string; enabled: boolean }>(`/tools/${encodeURIComponent(name)}`, { method: 'PUT', body: json({ enabled }) }),
+  pendingActions: () => request<PendingAction[]>('/actions/pending'),
+  decide: (id: string, approve: boolean) =>
+    request<{ id: string; approved: boolean }>(`/actions/${encodeURIComponent(id)}`, { method: 'POST', body: json({ approve }) }),
+  setPaused: (paused: boolean) => request<{ paused: boolean }>('/control/pause', { method: 'POST', body: json({ paused }) }),
+  emergencyStop: () => request<{ cancelled_runs: number; denied_actions: number }>('/control/stop', { method: 'POST' }),
+  wsTicket: () => request<{ ticket: string; expires_in: number }>('/ws-ticket', { method: 'POST' }),
 }

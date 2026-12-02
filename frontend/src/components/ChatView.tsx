@@ -2,14 +2,17 @@ import { useEffect, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { useAce, type UiMessage } from '../store/useAce'
+import { ApprovalTray } from './ApprovalTray'
 import { CoreOrb, phaseLabel } from './CoreOrb'
 import { Mic, Send, Stop } from './Icons'
+import { ToolSteps } from './ToolSteps'
 
 const SUGGESTIONS = [
   'Introduce yourself and tell me what you can do right now.',
   'Explain how a transformer neural network works, briefly.',
   'Remember that I prefer concise answers.',
-  'Help me plan a focused 2-hour study session.',
+  'What is 48271 multiplied by 9137?',
+  'What did we talk about earlier?',
 ]
 
 function MessageView({ m }: { m: UiMessage }) {
@@ -31,6 +34,7 @@ function MessageView({ m }: { m: UiMessage }) {
             ✓ {m.notice}
           </div>
         )}
+        {m.steps && <ToolSteps steps={m.steps} />}
         <div className="md text-[15px] text-ink">
           {m.content ? (
             <Markdown
@@ -45,7 +49,7 @@ function MessageView({ m }: { m: UiMessage }) {
             >
               {m.content}
             </Markdown>
-          ) : m.status === 'streaming' ? (
+          ) : m.status === 'streaming' && !(m.steps ?? []).length ? (
             <span className="label animate-pulse">Thinking…</span>
           ) : null}
         </div>
@@ -122,6 +126,7 @@ export function ChatView() {
         )}
       </div>
 
+      <ApprovalTray />
       <div className="mx-auto w-full max-w-3xl px-6 pb-5">
         <div className="glass flex items-end gap-2 rounded-2xl p-2 focus-within:border-ace/35">
           {messages.length > 0 && (

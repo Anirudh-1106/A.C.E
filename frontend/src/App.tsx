@@ -8,19 +8,20 @@ import { TopBar } from './components/TopBar'
 import { useAce } from './store/useAce'
 
 export default function App() {
-  const { view, error, dismissError, refreshStatus, loadConversations, stopAll, toggleListening } = useAce()
+  const { view, error, dismissError, refreshStatus, loadConversations, emergencyStop, toggleListening, connectEvents } = useAce()
 
   useEffect(() => {
     void refreshStatus()
     void loadConversations()
+    connectEvents()
     const t = setInterval(() => void refreshStatus(), 15000)
     return () => clearInterval(t)
-  }, [refreshStatus, loadConversations])
+  }, [refreshStatus, loadConversations, connectEvents])
 
-  // Global keys: Esc = emergency stop (mic, speech, generation); Ctrl+Space = talk.
+  // Global keys: Esc = emergency stop (mic, speech, generation, pending actions); Ctrl+Space = talk.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') stopAll()
+      if (e.key === 'Escape') void emergencyStop()
       else if (e.code === 'Space' && e.ctrlKey) {
         e.preventDefault()
         void toggleListening()
@@ -28,7 +29,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [stopAll, toggleListening])
+  }, [emergencyStop, toggleListening])
 
   return (
     <div className="relative flex h-full">
