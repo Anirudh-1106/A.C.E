@@ -8,13 +8,20 @@
 //  * Navigation is locked to the ACE origin. https links open in the system browser.
 'use strict'
 
-const { app, BrowserWindow, Menu, dialog, session, shell } = require('electron')
+const { app, BrowserWindow, Menu, dialog, globalShortcut, ipcMain, session, shell } = require('electron')
 const fs = require('node:fs')
 const path = require('node:path')
 const { Backend, REPO_DIR } = require('./backend')
 
 const DEV = process.env.ACE_DEV === '1'
 const DIST_INDEX = path.join(REPO_DIR, 'frontend', 'dist', 'index.html')
+
+// Dev-only end-to-end audio testing: feed a WAV file as the microphone.
+// Ignored unless ACE_DEV=1, so it can never affect a normal launch.
+if (DEV && process.env.ACE_FAKE_MIC_WAV) {
+  app.commandLine.appendSwitch('use-fake-device-for-media-stream')
+  app.commandLine.appendSwitch('use-file-for-fake-audio-capture', process.env.ACE_FAKE_MIC_WAV)
+}
 
 if (!app.requestSingleInstanceLock()) {
   app.quit()
@@ -85,6 +92,35 @@ function lockNavigation(win, origin) {
   win.webContents.on('will-attach-webview', (e) => e.preventDefault())
 }
 
+const STOP_HOTKEY = 'CommandOrControl+Alt+Escape'
+
+/** Emergency stop that works even when ACE is not focused. */
+function registerEmergencyStop(origin, token) {
+  const ok = globalShortcut.register(STOP_HOTKEY, () => {
+    fetch(`${origin}/api/control/stop`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } })
+      .catch(() => undefined)
+  })
+  if (!ok) console.warn(`Could not register ${STOP_HOTKEY} (in use by another app)`)
+}
+
+/** Native folder picker for granting ACE access. Answers only the ACE page itself. */
+function registerIpc(origin) {
+  ipcMain.handle('ace:pick-folder', async (event) => {
+    let senderOrigin = ''
+    try {
+      senderOrigin = new URL(event.senderFrame.url).origin
+    } catch {
+      return null
+    }
+    if (!mainWindow || event.sender !== mainWindow.webContents || senderOrigin !== origin) return null
+    const r = await dialog.showOpenDialog(mainWindow, {
+      title: 'Grant ACE access to a folder',
+      properties: ['openDirectory'],
+    })
+    return r.canceled || !r.filePaths.length ? null : r.filePaths[0]
+  })
+}
+
 async function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1400,
@@ -132,6 +168,8 @@ async function createWindow() {
 
   hardenSession(backend.origin, backend.token)
   lockNavigation(mainWindow, backend.origin)
+  registerIpc(backend.origin)
+  registerEmergencyStop(backend.origin, backend.token)
   await mainWindow.loadURL(`${backend.origin}/`)
 }
 
@@ -149,6 +187,7 @@ app.on('second-instance', () => {
 
 app.on('window-all-closed', () => app.quit())
 app.on('before-quit', () => backend?.stop())
+app.on('will-quit', () => globalShortcut.unregisterAll())
 process.on('exit', () => backend?.stop())
 
 process.on('uncaughtException', (err) => {

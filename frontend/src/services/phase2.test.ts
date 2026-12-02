@@ -26,6 +26,12 @@ describe('wake Segmenter', () => {
     expect(ms).toBeLessThan(700 + 500 + 700)
   })
 
+  it('catches a short, quiet one-syllable "Ace"', () => {
+    const seg = Segmenter.create({ rate: RATE })
+    const out = [...seg.push(noise(800)), ...seg.push(tone(260, 0.04)), ...seg.push(noise(900))]
+    expect(out).toHaveLength(1)
+  })
+
   it('drops clicks shorter than the minimum voiced time', () => {
     const seg = Segmenter.create({ rate: RATE })
     const out = [...seg.push(noise(800)), ...seg.push(tone(60, 0.4)), ...seg.push(noise(900))]
@@ -66,5 +72,37 @@ describe('toUiMessages', () => {
     expect(ui.map((m) => m.role)).toEqual(['user', 'assistant', 'user', 'assistant'])
     expect(ui[1].steps?.[0]).toMatchObject({ tool: 'calculate', state: 'ok', result: '2+2 = 4' })
     expect(ui[3].steps).toBeUndefined()
+  })
+})
+
+describe('Segmenter.configure', () => {
+  it('keeps calibration so speech right after a mode switch is captured from its start', () => {
+    const seg = Segmenter.create({ rate: RATE })
+    seg.push(noise(800)) // calibrated on room noise
+    seg.configure({ endSilenceMs: 1000, maxMs: 15000, minVoicedMs: 200 })
+    const out = [...seg.push(tone(900, 0.2)), ...seg.push(noise(1300))]
+    expect(out).toHaveLength(1)
+    expect((out[0].length / RATE) * 1000).toBeGreaterThan(900) // whole utterance, not clipped
+  })
+
+  it('keeps an utterance already in progress when switching to command mode', () => {
+    const seg = Segmenter.create({ rate: RATE })
+    seg.push(noise(800))
+    seg.push(tone(300, 0.2)) // user already started speaking
+    seg.configure({ endSilenceMs: 1000 })
+    const out = [...seg.push(tone(500, 0.2)), ...seg.push(noise(1300))]
+    expect(out).toHaveLength(1)
+    expect((out[0].length / RATE) * 1000).toBeGreaterThan(800)
+  })
+})
+
+describe('protectBackslashes', () => {
+  it('keeps Windows paths intact outside code, leaves code untouched', async () => {
+    const { protectBackslashes } = await import('./markdown')
+    const raw = String.raw
+    expect(protectBackslashes(raw`Saved to E:\PROJECTS\A.C.E\.data`)).toBe(raw`Saved to E:\\PROJECTS\\A.C.E\\.data`)
+    expect(protectBackslashes(raw`run ${'`'}C:\x\y${'`'} now`)).toBe(raw`run ${'`'}C:\x\y${'`'} now`)
+    const block = '```\n' + raw`C:\a\b` + '\n```'
+    expect(protectBackslashes(block)).toBe(block)
   })
 })

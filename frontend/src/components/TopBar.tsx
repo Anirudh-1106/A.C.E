@@ -87,7 +87,7 @@ export function TopBar() {
   const { backendOk, phase, prefs, setPrefs, paused, pending, wake, wakeEnabled, setWake, emergencyStop } = useAce()
   const micLive = phase === 'listening'
   const busy = phase !== 'idle' || pending.length > 0
-  const wakeLabel = { off: 'WAKE', starting: 'WAKE …', listening: 'HEY ACE', paused: 'HEY ACE', error: 'WAKE ✕' }[wake]
+  const wakeLabel = { off: 'WAKE', starting: 'WAKE …', listening: 'SAY “ACE”', paused: 'SAY “ACE”', command: 'LISTENING', error: 'WAKE ✕' }[wake]
 
   return (
     <header className="flex h-14 shrink-0 items-center gap-2 border-b border-line/50 px-5">
@@ -115,8 +115,8 @@ export function TopBar() {
         aria-pressed={wakeEnabled}
         title={
           wakeEnabled
-            ? 'Listening locally for “Hey ACE” (only short speech clips are checked on this computer). Click to turn off.'
-            : 'Turn on “Hey ACE” wake word (uses the microphone continuously while on)'
+            ? 'Listening locally for “Ace” (also “Hey/Hi/Hello Ace”). Only short speech clips are checked, on this computer. Click to turn off.'
+            : 'Turn on the wake word: say “Ace” (uses the microphone continuously while on)'
         }
       >
         <Pill tone={wakeEnabled ? 'warn' : 'mute'}>

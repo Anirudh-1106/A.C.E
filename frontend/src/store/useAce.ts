@@ -5,7 +5,7 @@ import { EventChannel, type AceEvent } from '../services/events'
 import { VoiceRecorder } from '../services/recorder'
 import { SentenceChunker } from '../services/speech'
 import { SpeechQueue } from '../services/speechQueue'
-import { WakeListener, type WakeState } from '../services/wake'
+import { WakeListener, type WakeState, type WakeStats } from '../services/wake'
 
 export type Phase = 'idle' | 'listening' | 'transcribing' | 'thinking' | 'speaking'
 export type View = 'chat' | 'memory' | 'system'
@@ -54,6 +54,7 @@ interface AceState {
   paused: boolean
   wake: WakeState
   wakeEnabled: boolean
+  wakeStats: WakeStats | null
   /** Bumped when memories/permissions change elsewhere so panels reload. */
   memoryRev: number
   toolsRev: number
@@ -94,16 +95,43 @@ const newKey = () => `m${Date.now()}-${keySeq++}`
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : e instanceof Error ? e.message : String(e))
 
 const wake = new WakeListener(
+  // Wake phrase heard. With a command in the same breath, run it; otherwise
+  // capture the follow-up request from the already-open microphone stream.
   (command) => {
     const st = useAce.getState()
     if (st.phase !== 'idle') return
     if (command) void st.send(command, { viaVoice: true })
-    else void st.toggleListening()
+    else {
+      useAce.setState({ phase: 'listening', error: null })
+      wake.captureCommand()
+    }
   },
   (state, detail) => {
     useAce.setState({ wake: state })
     if (state === 'error') useAce.setState({ wakeEnabled: false, error: `Wake word: ${detail ?? 'unavailable'}` })
   },
+  // Follow-up request captured (or null when nobody spoke).
+  async (wav) => {
+    const st = useAce.getState()
+    if (st.phase !== 'listening') return // cancelled meanwhile
+    if (!wav) {
+      useAce.setState({ phase: 'idle', micLevel: 0 })
+      return
+    }
+    useAce.setState({ phase: 'transcribing', micLevel: 0 })
+    try {
+      const t = await api.transcribe(wav)
+      if (!t.text.trim()) {
+        useAce.setState({ phase: 'idle', error: 'I did not catch that. Please try again.' })
+        return
+      }
+      await useAce.getState().send(t.text, { viaVoice: true })
+    } catch (e) {
+      useAce.setState({ phase: 'idle', error: errText(e) })
+    }
+  },
+  (wakeStats) => useAce.setState({ wakeStats }),
+  (micLevel) => useAce.setState({ micLevel }),
 )
 
 /** Rebuild UI messages from stored history (tool rows attach to the next reply). */
@@ -183,7 +211,9 @@ export const useAce = create<AceState>((set, get) => {
         void get().refreshStatus()
         break
       case 'control.stopped':
-        speech.stop()
+        // Emergency stop from anywhere (button, Esc, global hotkey): silence everything locally too.
+        get().stopAll()
+        set({ pending: [] })
         break
     }
   }
@@ -204,6 +234,7 @@ export const useAce = create<AceState>((set, get) => {
     paused: false,
     wake: 'off',
     wakeEnabled: false,
+    wakeStats: null,
     memoryRev: 0,
     toolsRev: 0,
 
@@ -439,6 +470,7 @@ export const useAce = create<AceState>((set, get) => {
 
     stopAll: () => {
       recorder.cancel()
+      wake.cancelCommand()
       speech.stop()
       if (abortCtl) {
         abortCtl.abort()

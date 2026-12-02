@@ -64,7 +64,7 @@ export interface SegmenterOptions {
  * segments (with pre-roll) back.
  */
 export class Segmenter {
-  private gate = new SpeechGate(0.012, 20)
+  private gate = new SpeechGate(0.008, 20)
   private win: number
   private acc: number[] = []
   private preroll: Float32Array[] = []
@@ -79,8 +79,21 @@ export class Segmenter {
     this.win = Math.round((o.rate * o.windowMs) / 1000)
   }
 
+  /**
+   * Change timing options without losing the calibrated noise floor or the
+   * pre-roll buffer, so speech that begins right away is captured intact.
+   */
+  configure(opts: Partial<SegmenterOptions>, { discard = false } = {}): void {
+    this.o = { ...this.o, ...opts }
+    this.win = Math.round((this.o.rate * this.o.windowMs) / 1000)
+    if (discard) {
+      this.seg = null
+      this.segLen = 0
+    }
+  }
+
   static create(opts: SegmenterOptions): Segmenter {
-    return new Segmenter({ windowMs: 20, prerollMs: 500, endSilenceMs: 650, maxMs: 6000, minVoicedMs: 250, ...opts })
+    return new Segmenter({ windowMs: 20, prerollMs: 500, endSilenceMs: 600, maxMs: 6000, minVoicedMs: 140, ...opts })
   }
 
   push(chunk: Float32Array): Float32Array[] {
@@ -147,23 +160,46 @@ export class Segmenter {
   }
 }
 
-export type WakeState = 'off' | 'starting' | 'listening' | 'paused' | 'error'
+export type WakeState = 'off' | 'starting' | 'listening' | 'paused' | 'command' | 'error'
+
+export interface WakeStats {
+  clips: number // speech segments sent for checking
+  detections: number
+  dropped: number // skipped because the previous check was still running
+  lastMs: number | null // round-trip time of the last check
+  lastResult: 'detected' | 'no match' | 'error' | null
+}
+
+/** Follow-up capture settings: after "Ace" the user speaks the actual request. */
+const COMMAND_OPTS = { endSilenceMs: 1000, maxMs: 15000, minVoicedMs: 200 }
+const WAKE_OPTS = { endSilenceMs: 600, maxMs: 6000, minVoicedMs: 140 }
+const COMMAND_NO_SPEECH_MS = 6000
 
 export class WakeListener {
   private ctx: AudioContext | null = null
   private stream: MediaStream | null = null
   private node: AudioWorkletNode | null = null
+  private sink: GainNode | null = null
   private segmenter: Segmenter | null = null
-  private paused = false
+  private mode: 'wake' | 'command' | 'paused' = 'wake'
   private inflight = false
+  private commandTimer: ReturnType<typeof setTimeout> | null = null
+  stats: WakeStats = { clips: 0, detections: 0, dropped: 0, lastMs: null, lastResult: null }
 
   constructor(
     private onWake: (command: string | null) => void,
     private onState: (s: WakeState, detail?: string) => void,
+    private onCommandAudio: (wav: Blob | null) => void,
+    private onStats: (s: WakeStats) => void = () => undefined,
+    private onLevel: (level: number) => void = () => undefined,
   ) {}
 
   get running(): boolean {
     return this.ctx !== null
+  }
+
+  get capturingCommand(): boolean {
+    return this.mode === 'command'
   }
 
   async start(): Promise<void> {
@@ -174,18 +210,21 @@ export class WakeListener {
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
       })
       this.ctx = new AudioContext()
+      if (this.ctx.state === 'suspended') await this.ctx.resume()
       await this.ctx.audioWorklet.addModule('/pcm-capture.worklet.js')
       const src = this.ctx.createMediaStreamSource(this.stream)
       this.node = new AudioWorkletNode(this.ctx, 'pcm-capture')
+      // Keep the node in a rendered graph (Chromium may not pull unconnected nodes),
+      // via a muted gain so nothing is audible.
+      this.sink = this.ctx.createGain()
+      this.sink.gain.value = 0
+      src.connect(this.node)
+      this.node.connect(this.sink).connect(this.ctx.destination)
       this.segmenter = Segmenter.create({ rate: this.ctx.sampleRate })
       const rate = this.ctx.sampleRate
-      this.node.port.onmessage = (e: MessageEvent<Float32Array>) => {
-        if (this.paused || !this.segmenter) return
-        for (const seg of this.segmenter.push(e.data)) void this.check(seg, rate)
-      }
-      src.connect(this.node)
+      this.node.port.onmessage = (e: MessageEvent<Float32Array>) => this.onPcm(e.data, rate)
       void api.warmupWake().catch(() => undefined)
-      this.onState(this.paused ? 'paused' : 'listening')
+      this.onState(this.mode === 'paused' ? 'paused' : 'listening')
     } catch (e) {
       this.stop()
       const name = (e as Error).name
@@ -193,59 +232,121 @@ export class WakeListener {
     }
   }
 
-  /** Temporarily ignore audio (while ACE is listening/speaking) without releasing the mic. */
+  private onPcm(chunk: Float32Array, rate: number): void {
+    if (this.mode === 'paused' || !this.segmenter) return
+    if (this.mode === 'command') {
+      let sum = 0
+      for (const v of chunk) sum += v * v
+      this.onLevel(Math.min(1, Math.sqrt(sum / chunk.length) * 12))
+    }
+    for (const seg of this.segmenter.push(chunk)) {
+      if (this.mode === 'command') {
+        this.finishCommand(encodeWav(resample(seg, rate)))
+        return
+      }
+      void this.check(seg, rate)
+    }
+  }
+
+  /** After a bare "Ace": capture the request from the already-open stream (no mic re-open, no lost words). */
+  captureCommand(): void {
+    if (!this.ctx) return
+    this.mode = 'command'
+    this.segmenter?.configure(COMMAND_OPTS) // keep calibration + pre-roll: no lost first words
+    this.onState('command')
+    this.commandTimer = setTimeout(() => this.finishCommand(null), COMMAND_NO_SPEECH_MS)
+  }
+
+  /** Abandon a command capture (e.g. emergency stop). */
+  cancelCommand(): void {
+    if (this.mode !== 'command') return
+    if (this.commandTimer) clearTimeout(this.commandTimer)
+    this.commandTimer = null
+    this.mode = 'paused'
+    this.onLevel(0)
+  }
+
+  private finishCommand(wav: Blob | null): void {
+    if (this.mode !== 'command') return
+    if (this.commandTimer) clearTimeout(this.commandTimer)
+    this.commandTimer = null
+    this.mode = 'paused' // the store resumes wake listening when ACE is idle again
+    this.onLevel(0)
+    this.onCommandAudio(wav)
+  }
+
+  /** Ignore audio while ACE is busy (never wakes on its own voice). Command capture is not interrupted. */
   setPaused(p: boolean): void {
-    this.paused = p
-    if (p && this.ctx) this.segmenter = Segmenter.create({ rate: this.ctx.sampleRate })
-    if (this.ctx) this.onState(p ? 'paused' : 'listening')
+    if (this.mode === 'command') return
+    const next = p ? 'paused' : 'wake'
+    if (next === this.mode) return
+    this.mode = next
+    if (this.ctx) {
+      this.segmenter?.configure(WAKE_OPTS, { discard: true })
+      this.onState(p ? 'paused' : 'listening')
+    }
   }
 
   stop(): void {
+    if (this.commandTimer) clearTimeout(this.commandTimer)
+    this.commandTimer = null
     this.node?.disconnect()
+    this.sink?.disconnect()
     this.stream?.getTracks().forEach((t) => t.stop())
     void this.ctx?.close()
     this.ctx = null
     this.stream = null
     this.node = null
+    this.sink = null
     this.segmenter = null
+    this.mode = 'wake'
     this.onState('off')
   }
 
   private async check(seg: Float32Array, rate: number): Promise<void> {
-    if (this.inflight) return // never queue clips
+    if (this.inflight) {
+      this.stats = { ...this.stats, dropped: this.stats.dropped + 1 }
+      this.onStats(this.stats)
+      return
+    }
     this.inflight = true
+    const t0 = performance.now()
     try {
       const r = await api.wake(encodeWav(resample(seg, rate)))
-      if (r.detected && !this.paused) {
-        chime()
+      this.stats = {
+        ...this.stats,
+        clips: this.stats.clips + 1,
+        detections: this.stats.detections + (r.detected ? 1 : 0),
+        lastMs: Math.round(performance.now() - t0),
+        lastResult: r.detected ? 'detected' : 'no match',
+      }
+      if (r.detected && this.mode === 'wake') {
+        this.chime()
         this.onWake(r.command)
       }
     } catch {
-      /* transient: keep listening */
+      this.stats = { ...this.stats, clips: this.stats.clips + 1, lastResult: 'error' }
     } finally {
       this.inflight = false
+      this.onStats(this.stats)
     }
   }
-}
 
-/** Short two-tone acknowledgement so the user knows ACE heard the wake word. */
-export function chime(): void {
-  try {
-    const ctx = new AudioContext()
+  /** Two-tone acknowledgement through the listener's own (already running) AudioContext. */
+  chime(): void {
+    const ctx = this.ctx
+    if (!ctx) return
     const now = ctx.currentTime
     ;[880, 1320].forEach((f, i) => {
       const o = ctx.createOscillator()
       const g = ctx.createGain()
       o.frequency.value = f
       g.gain.setValueAtTime(0.0001, now + i * 0.09)
-      g.gain.exponentialRampToValueAtTime(0.12, now + i * 0.09 + 0.02)
+      g.gain.exponentialRampToValueAtTime(0.18, now + i * 0.09 + 0.02)
       g.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.09 + 0.16)
       o.connect(g).connect(ctx.destination)
       o.start(now + i * 0.09)
       o.stop(now + i * 0.09 + 0.18)
     })
-    setTimeout(() => void ctx.close(), 600)
-  } catch {
-    /* audio unavailable */
   }
 }

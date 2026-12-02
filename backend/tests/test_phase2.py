@@ -13,7 +13,7 @@ from .conftest import TOKEN, FakeEmbedder
 
 # Starlette's TestClient sends Host: testserver for websockets; ACE only accepts loopback hosts.
 WS_HOST = {"host": "127.0.0.1"}
-PHRASES = ["hey ace", "hi ace", "okay ace", "ok ace", "hey a c e"]
+NAMES = ["ace"]
 
 
 # ------------------------------------------------------------------ semantic memory
@@ -97,23 +97,48 @@ def test_calculator_rejects_dangerous_input(expr):
 @pytest.mark.parametrize(
     "text,command",
     [
+        ("Ace", None),
+        ("Ace.", None),
+        ("Ace?", None),
         ("Hey ACE", None),
         ("Hey, Ace.", None),
+        ("Hi Ace!", None),
+        ("Hello Ace.", None),
+        ("Okay ACE.", None),
+        ("Hey there, Ace.", None),
+        ("A.C.E.", None),
+        ("Ace, what time is it?", "what time is it"),
         ("Hey ACE, what time is it?", "what time is it"),
         ("Um, hey ace open my notes", "open my notes"),
-        ("Okay ACE.", None),
+        ("Hello Ace, how are you?", "how are you"),
+        # measured Whisper mishearings, accepted only after a greeting
+        ("High ACE", None),
+        ("Hi A's", None),
+        ("Hey Ease.", None),
+        ("Hiais, what's the weather like?", "what's the weather like"),
+        ("A low ACE, how are you?", "how are you"),
+        ("Hi Ace, What's The Time?", "What's The Time"),
     ],
 )
 def test_wake_detected(text, command):
-    r = match_wake(text, PHRASES)
-    assert r.detected and r.command == command
+    r = match_wake(text, NAMES)
+    assert r.detected, text
+    assert r.command == command
 
 
 @pytest.mark.parametrize(
-    "text", ["Hey, what's the case?", "Hey Jason, come here.", "I need some space", "They ace the test", "The ace of spades", ""]
+    "text",
+    [
+        "Hey, what's the case?", "Hey Jason, come here.", "I need some space", "They ace the test",
+        "The ace of spades", "I'm going to ace this exam", "Hello, how are you?", "Hi there", "Okay",
+        "That's an ace move", "", "Face it", "Base model",
+        # greeting + common word: must NOT trigger
+        "Hey, as I said", "Hi, race you there", "Hello, nice to meet you", "Hey, it's me", "Okay, yes", "Peace!",
+        "Nice", "Yes?", "Ice cream please", "Ease up a bit",
+    ],
 )
 def test_wake_rejects_near_misses(text):
-    assert not match_wake(text, PHRASES).detected
+    assert not match_wake(text, NAMES).detected, text
 
 
 async def test_wake_endpoint_never_returns_transcript_without_detection(client, services, monkeypatch):
